@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Permite que el reloj encuentre el teléfono correcto sin emparejamiento
+         propio: Wear OS ya valida mismo package y firma. -->
+    <string-array name="android_wear_capabilities">
+        <item>finanzas_phone</item>
+    </string-array>
+</resources>

@@ -18,6 +18,7 @@ import 'features/payments/payment_ingest_service.dart';
 import 'features/payments/payment_reader_sync.dart';
 import 'features/quick_add/quick_add_popup.dart';
 import 'features/sync/sync_reminder_service.dart';
+import 'features/wear/wear_command_service.dart';
 
 /// Entrypoint del popup de alta rápida lanzado por el tile de Ajustes rápidos
 /// (Android `QuickAddActivity`). Abre solo un diálogo translúcido para añadir
@@ -62,6 +63,36 @@ Future<void> paymentIngestMain() async {
 }
 
 const _ingestLifecycle = MethodChannel('com.example.finanzas/payment_ingest');
+
+/// Entrypoint sin interfaz que procesa la cola persistente enviada por Wear OS.
+///
+/// El servicio nativo conserva los comandos hasta que cada resultado se publica
+/// correctamente en Data Layer. Un fallo temporal, por tanto, no pierde el
+/// movimiento y se reintentará al siguiente refresco/conexión.
+@pragma('vm:entry-point')
+Future<void> wearBridgeMain() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    final pending =
+        await _wearBridge.invokeListMethod<String>('pendingCommands') ??
+            const [];
+    final isar = await IsarService.open();
+    final service = WearCommandService(isar);
+    final results = await service.processEncodedCommands(pending);
+    final snapshot = await service.buildSnapshot();
+    await _wearBridge.invokeMethod<void>('finished', {
+      'results': results.map((result) => result.toJson()).toList(),
+      'snapshot': snapshot,
+    });
+  } catch (e, st) {
+    debugPrint('wearBridgeMain: $e\n$st');
+    await _wearBridge.invokeMethod<void>('finished', {
+      'fatalError': e.toString(),
+    });
+  }
+}
+
+const _wearBridge = MethodChannel('com.example.finanzas/wear_bridge');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();

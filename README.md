@@ -1,6 +1,7 @@
 # Finanzas
 
-Aplicación de **finanzas personales para Android**, hecha con **Flutter**, con todos los datos
+Aplicación de **finanzas personales para Android y Wear OS**, hecha con **Flutter** en el móvil
+y **Jetpack Compose** en el reloj, con todos los datos
 **en el dispositivo** (sin backend, sin cuentas, sin telemetría) y un pequeño servidor HTTP
 propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el navegador del PC.
 
@@ -30,6 +31,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Copias de seguridad** | Export/import JSON manual y copias automáticas a **Nextcloud** (WebDAV) o **Google Drive**, con frecuencia, retención y aviso de fallo. |
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
 | **Alta rápida** | Tile de Ajustes rápidos que abre un popup translúcido para apuntar un gasto sin abrir la app ni pasar el bloqueo. |
+| **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, edición, borrado, cola sin conexión y privacidad propia. |
 
 ---
 
@@ -38,6 +40,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 ### Requisitos
 - Flutter **3.24+** (Dart 3.5+)
 - JDK 17 y Android SDK; dispositivo o emulador con **Android 7.0 (API 24)** o superior
+- Para el reloj: Wear OS 3 (API 30) o superior con Google Play Services
 
 ### Pasos
 
@@ -62,6 +65,7 @@ flutter analyze                                  # lint
 flutter test                                     # toda la batería (≈40 ficheros)
 flutter test test/money_test.dart                # un solo fichero
 dart run build_runner build --delete-conflicting-outputs   # tras tocar modelos Isar
+(cd android && ./gradlew :wear:testDebugUnitTest)  # tests Kotlin del reloj
 ```
 
 Los tests que necesitan Isar descargan el binario nativo la primera vez
@@ -80,7 +84,12 @@ servirá una página de "aún no compilada":
 flutter build web -t lib/main_web.dart      # build de la webapp
 dart run tool/pack_webapp.dart              # → assets/webapp.zip
 flutter build apk --release
+(cd android && ./gradlew :wear:assembleRelease)
 ```
+
+El APK del reloj queda en `build/wear/outputs/apk/release/wear-release.apk`. Debe
+firmarse con el **mismo keystore** y usar el mismo `applicationId` que el móvil;
+Android distingue ambos APK por el requisito `android.hardware.type.watch`.
 
 La release se firma con un keystore persistente (`android/app/finanzas.keystore` +
 `android/key.properties`, ambos **fuera del repo**). Si faltan, Gradle cae a la clave de
@@ -89,17 +98,15 @@ keystore bueno. Guarda copia de ambos ficheros en sitio seguro.
 
 ### CI
 
-`.github/workflows/build-apk.yml` compila la APK al empujar un tag `v*` o a mano desde la
-pestaña *Actions*:
+Cada `push` a `main` ejecuta `.github/workflows/build-apk.yml`: genera el código Isar,
+compila y empaqueta la webapp, construye los APK móvil y Wear OS y crea una GitHub Release
+`build-<commit>` con `finanzas-<hash>.apk` y `finanzas-wear-<hash>.apk`. También puede
+lanzarse a mano desde *Actions*.
 
-```bash
-git tag v0.1.0 && git push origin v0.1.0
-```
-
-Las APK de CI van firmadas con la clave de depuración del runner y **no** incluyen la
-webapp real (el workflow no ejecuta el paso de empaquetado): sirven para probar, no para
-distribuir. El workflow además sigue regenerando `android/` con `flutter create`, algo
-incompatible con la carpeta versionada — ver *Deuda técnica* en [AGENTS.md](AGENTS.md).
+Los dos APK se firman con el mismo keystore persistente restaurado desde los secrets
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` y
+`ANDROID_KEY_PASSWORD`. El workflow falla si falta alguno para evitar publicar por
+accidente una APK con una identidad de depuración incompatible.
 
 ---
 
@@ -110,7 +117,7 @@ providers de Riverpod.
 
 ```
 lib/
-  main.dart      # 3 entrypoints: main, quickAddMain (popup), paymentIngestMain (headless)
+  main.dart      # main + quickAddMain + paymentIngestMain + wearBridgeMain
   main_web.dart  # entrypoint de la webapp de escritorio
   app.dart       # MaterialApp.router + color dinámico + ciclo de vida (sync/backup/pagos)
   core/
@@ -125,8 +132,12 @@ lib/
     report_*.dart, backup_service.dart, seed_service.dart
   features/
     dashboard/ movements/ accounts/ categories/ receipts/ reports/ payments/
-    notifications/ backup/ sync/ security/ settings/ quick_add/ web/
+    notifications/ backup/ sync/ security/ settings/ quick_add/ wear/ web/
   shared/widgets/
+
+android/
+  app/            # APK móvil Flutter + receptor Data Layer/engine Wear headless
+  wear/           # APK Wear OS nativo: Compose, DataStore y cliente Data Layer
 ```
 
 ### Invariantes del proyecto

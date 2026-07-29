@@ -1,16 +1,20 @@
-name: Build APK
+name: Publicar APK
 
-# Compila la APK de release y, al publicar un tag "v*", la adjunta a una Release.
-# También se puede lanzar manualmente desde la pestaña Actions (sube la APK como
-# artefacto descargable).
+# Cada push a main produce una release identificada por el commit. El keystore
+# y sus contraseñas se restauran desde GitHub Actions Secrets para que los dos
+# APK puedan actualizar instalaciones anteriores.
 on:
   push:
-    tags:
-      - "v*"
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: publicar-apk-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -31,49 +35,75 @@ jobs:
           channel: stable
           cache: true
 
-      - name: Generar la carpeta android/
-        # El repo no versiona la plataforma; se genera aquí con la versión de
-        # Flutter del runner. --org fija el applicationId a com.hectorruz.finanzas.
-        run: flutter create . --org com.hectorruz --platforms=android --project-name finanzas
-
-      - name: Ajustar AndroidManifest para OCR (permiso de cámara)
-        run: |
-          MANIFEST=android/app/src/main/AndroidManifest.xml
-          if ! grep -q "android.permission.CAMERA" "$MANIFEST"; then
-            sed -i 's#<application#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />\n    <application#' "$MANIFEST"
-          fi
-          # Nota: NO se añade la meta-data com.google.mlkit.vision.DEPENDENCIES.
-          # google_mlkit_text_recognition empaqueta el modelo Latin en la APK; forzar
-          # la descarga vía Play Services provoca un NullPointerException interno de
-          # ML Kit en dispositivos sin ese módulo disponible.
-          echo "----- AndroidManifest.xml -----"
-          cat "$MANIFEST"
-
       - name: Instalar dependencias
         run: flutter pub get
 
       - name: Generar código de Isar (build_runner)
         run: dart run build_runner build --delete-conflicting-outputs
 
-      - name: Compilar APK de release
+      - name: Preparar plataforma web sin modificar Android
+        run: |
+          WEB_TEMPLATE="$(mktemp -d)"
+          flutter create "$WEB_TEMPLATE" --platforms=web --project-name finanzas
+          cp -R "$WEB_TEMPLATE/web" ./web
+
+      - name: Empaquetar webapp
+        run: |
+          flutter build web -t lib/main_web.dart
+          dart run tool/pack_webapp.dart
+
+      - name: Restaurar firma de release
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64"
+          test -n "$STORE_PASSWORD"
+          test -n "$KEY_ALIAS"
+          test -n "$KEY_PASSWORD"
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/finanzas.keystore
+          {
+            printf 'storePassword=%s\n' "$STORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            printf 'storeFile=finanzas.keystore\n'
+          } > android/key.properties
+
+      - name: Compilar APK móvil de release
         run: flutter build apk --release
 
-      - name: Renombrar APK
+      - name: Compilar APK Wear OS de release
+        working-directory: android
+        run: ./gradlew :wear:assembleRelease
+
+      - name: Preparar artefactos
+        id: metadata
         run: |
+          SHORT_SHA="${GITHUB_SHA::7}"
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk dist/finanzas-${{ github.ref_type == 'tag' && github.ref_name || github.sha }}.apk
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/finanzas-${SHORT_SHA}.apk"
+          cp build/wear/outputs/apk/release/wear-release.apk "dist/finanzas-wear-${SHORT_SHA}.apk"
+          printf 'short_sha=%s\n' "$SHORT_SHA" >> "$GITHUB_OUTPUT"
           ls -lh dist
 
-      - name: Subir APK como artefacto
+      - name: Subir APK como artefactos del workflow
         uses: actions/upload-artifact@v4
         with:
-          name: finanzas-apk
+          name: finanzas-${{ steps.metadata.outputs.short_sha }}
           path: dist/*.apk
           if-no-files-found: error
 
-      - name: Publicar en Releases (solo en tags v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Publicar GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: build-${{ github.sha }}
+          name: Finanzas ${{ steps.metadata.outputs.short_sha }}
+          body: |
+            Compilación automática del commit `${{ github.sha }}`.
+
+            Incluye la aplicación móvil y la aplicación compañera para Wear OS.
           files: dist/*.apk
           generate_release_notes: true
+          fail_on_unmatched_files: true

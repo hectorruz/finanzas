@@ -40,6 +40,10 @@ class AccountRepository {
 
   Future<Account?> getById(int id) => _isar.accounts.get(id);
 
+  /// Busca por la identidad lógica estable usada por sync y Wear OS.
+  Future<Account?> getByUuid(String uuid) =>
+      _isar.accounts.filter().uuidEqualTo(uuid).findFirst();
+
   Future<int> save(Account account) {
     stampForSave(account);
     return _isar.writeTxn(() => _isar.accounts.put(account));

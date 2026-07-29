@@ -80,6 +80,11 @@ class TransactionRepository {
 
   Future<TransactionModel?> getById(int id) => _isar.transactions.get(id);
 
+  /// Busca también tombstones: los reintentos de borrado desde Wear OS deben
+  /// poder reconocer que el comando ya se aplicó.
+  Future<TransactionModel?> getByUuid(String uuid) =>
+      _isar.transactions.filter().uuidEqualTo(uuid).findFirst();
+
   Future<int> save(TransactionModel txn) {
     stampForSave(txn);
     return _isar.writeTxn(() => _isar.transactions.put(txn));
@@ -167,8 +172,7 @@ class TransactionRepository {
       if (cat != null && cat.toLowerCase().contains(query)) return true;
       final acc = accountNames[t.accountId];
       if (acc != null && acc.toLowerCase().contains(query)) return true;
-      final toAcc =
-          t.toAccountId == null ? null : accountNames[t.toAccountId];
+      final toAcc = t.toAccountId == null ? null : accountNames[t.toAccountId];
       if (toAcc != null && toAcc.toLowerCase().contains(query)) return true;
       return false;
     }

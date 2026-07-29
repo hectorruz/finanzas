@@ -30,6 +30,10 @@ class CategoryRepository {
 
   Future<Category?> getById(int id) => _isar.categories.get(id);
 
+  /// Busca por la identidad lógica estable usada por sync y Wear OS.
+  Future<Category?> getByUuid(String uuid) =>
+      _isar.categories.filter().uuidEqualTo(uuid).findFirst();
+
   Future<int> save(Category category) {
     stampForSave(category);
     return _isar.writeTxn(() => _isar.categories.put(category));

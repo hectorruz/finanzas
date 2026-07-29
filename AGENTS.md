@@ -12,8 +12,9 @@ que vayas a tocar → el código.
 
 ## 1. Qué es esto en dos líneas
 
-App Flutter de finanzas personales para **Android**, con todos los datos locales en
-**Isar**, **Riverpod** para estado/DI y **go_router** para navegación. Sin backend: lo que
+App Flutter de finanzas personales para **Android**, con compañera nativa Compose para
+**Wear OS**. Los datos autoritativos viven en **Isar** en el móvil, con **Riverpod** para
+estado/DI y **go_router** para navegación. Sin backend: lo que
 parece "servidor" es un `HttpServer` que corre **en el propio móvil** para sincronizar con
 otro móvil por Wi-Fi y para servir una webapp de escritorio. La interfaz y todos los
 comentarios/documentación están **en español**.
@@ -29,6 +30,7 @@ de entrega es el **commit + APK** (`finanzas-<hash>.apk`).
 flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # genera los *.g.dart de Isar
 flutter analyze && flutter test
+(cd android && ./gradlew :wear:testDebugUnitTest)
 ```
 
 - `android/` **está versionada**. **Nunca ejecutes `flutter create .`** sobre el repo:
@@ -44,7 +46,9 @@ Compilar la APK de release (la webapp va **dentro** de la APK, empaquétala ante
 flutter build web -t lib/main_web.dart
 dart run tool/pack_webapp.dart          # → assets/webapp.zip (se modifica, NO lo commitees)
 flutter build apk --release
+(cd android && ./gradlew :wear:assembleRelease)
 cp build/app/outputs/flutter-apk/app-release.apk ~/Documentos/finanzas/finanzas-$(git rev-parse --short HEAD).apk
+cp build/wear/outputs/apk/release/wear-release.apk ~/Documentos/finanzas/finanzas-wear-$(git rev-parse --short HEAD).apk
 ```
 
 ---
@@ -93,14 +97,16 @@ cp build/app/outputs/flutter-apk/app-release.apk ~/Documentos/finanzas/finanzas-
 | Informes PDF/Excel | `lib/data/report_*.dart` |
 | Copias en la nube | `lib/features/backup/` |
 | Lector de notificaciones de pago | `lib/features/payments/` + `android/app/src/main/kotlin/…` |
+| Wear OS / Data Layer | `lib/features/wear/` + `android/wear/` + `android/app/src/main/kotlin/…/Wear*` |
 | Rutas | `lib/core/router/app_router.dart` (constantes en `Routes`) |
 
-**Tres entrypoints Dart**, todos en `lib/main.dart` salvo la web:
+**Cuatro entrypoints Dart** en `lib/main.dart`:
 `main()` (app completa), `quickAddMain()` (popup del tile de Ajustes rápidos, no pasa por
-el bloqueo) y `paymentIngestMain()` (engine **sin UI** que lanza Kotlin al llegar una
-notificación de pago). Los dos últimos llevan `@pragma('vm:entry-point')`: si los
+el bloqueo), `paymentIngestMain()` (engine **sin UI** que lanza Kotlin al llegar una
+notificación de pago) y `wearBridgeMain()` (engine sin UI que procesa la cola del reloj).
+Los tres secundarios llevan `@pragma('vm:entry-point')`: si los
 renombras o los "limpias" por parecer código muerto, **rompes features enteras**.
-`lib/main_web.dart` es el cuarto, para el target web.
+`lib/main_web.dart` es otro entrypoint, para el target web.
 
 ---
 
@@ -125,6 +131,9 @@ renombras o los "limpias" por parecer código muerto, **rompes features enteras*
 - **La webapp no puede importar Isar** ni nada que lo importe transitivamente: los
   `*.g.dart` llevan literales `int64` que `dart2js` no representa y `flutter build web`
   revienta. Por eso `report_config.dart` está separado de `report_service.dart`.
+- **Wear usa UUID, nunca ids Isar.** El reloj no abre la BD: manda comandos
+  persistentes por Data Layer y el móvil los aplica en `wearBridgeMain`. No borres
+  `WearDataLayerService`, `WearIngestEngine` ni cambies las rutas `/finanzas/wear/v1/`.
 
 ---
 
@@ -156,23 +165,18 @@ renombras o los "limpias" por parecer código muerto, **rompes features enteras*
 
 Sin prioridad asignada; confirma con el autor antes de meterte en los grandes.
 
-1. **Arreglar el workflow de CI** (`.github/workflows/build-apk.yml`): sigue haciendo
-   `flutter create . --org com.hectorruz` y parcheando el manifest con `sed`, herencia de
-   cuando `android/` no se versionaba. Hoy pisa la plataforma versionada y cambia el
-   `applicationId`. Debería quedar: checkout → `pub get` → `build_runner` → `flutter build
-   apk`. Opcional: empaquetar la webapp e inyectar el keystore desde secrets.
-2. **TLS autofirmado** para el servidor LAN y la webapp: hoy el tráfico va en HTTP plano
+1. **TLS autofirmado** para el servidor LAN y la webapp: hoy el tráfico va en HTTP plano
    dentro de la red local, protegido solo por el token de emparejamiento.
-3. **Descubrimiento mDNS** entre dispositivos: ahora el auto-sync del vinculado aproxima
+2. **Descubrimiento mDNS** entre dispositivos: ahora el auto-sync del vinculado aproxima
    "estamos en la misma red" probando la última IP conocida del principal.
-4. **Copias/sincronización con la app cerrada**: limitación asumida (sin WorkManager). Si
+3. **Copias/sincronización con la app cerrada**: limitación asumida (sin WorkManager). Si
    alguna vez se aborda, hacerlo sin reintroducir el crash de release.
-5. **`AccountType.investment` es hoy solo un contenedor**: no hay cotizaciones en vivo.
+4. **`AccountType.investment` es hoy solo un contenedor**: no hay cotizaciones en vivo.
    (Versiones antiguas del README prometían Yahoo Finance; ese código ya no existe.)
-6. **Verificar el OAuth de Google Drive** en Google Cloud Console: app publicada (en
+5. **Verificar el OAuth de Google Drive** en Google Cloud Console: app publicada (en
    *Testing* el refresh token caduca a los 7 días) y SHA-1 de **release y debug**
    registrados; si no, Drive falla solo en un tipo de build. Nextcloud no necesita nada.
-7. **iOS no está soportado** (servidores en segundo plano muy restringidos, y el lector de
+6. **iOS no está soportado** (servidores en segundo plano muy restringidos, y el lector de
    notificaciones no tiene equivalente).
 
 ---

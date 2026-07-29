@@ -58,6 +58,10 @@ And `android/app/src/main/AndroidManifest.xml`:
 - Add `POST_NOTIFICATIONS` and `RECEIVE_BOOT_COMPLETED` permissions and register the `flutter_local_notifications` boot receiver (`ScheduledNotificationBootReceiver` + `ScheduledNotificationReceiver`) so recurring-charge reminders survive a reboot. The app uses **inexact** scheduling, so `SCHEDULE_EXACT_ALARM` is NOT needed.
 - Add `WRITE_EXTERNAL_STORAGE` with `android:maxSdkVersion="29"` (required by `gal` to copy receipt photos into a gallery album on Android ≤ 9; API 30+ writes via MediaStore without any permission).
 - Declare the payment-notification reader `PaymentNotificationListenerService` with `android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"` and an `intent-filter` for `android.service.notification.NotificationListenerService` (`exported="true"`; the bind permission is held by the system, so no `uses-permission` is needed). The user grants access from the system "notification access" screen. See "Lectura de notificaciones de pago (fase 7)".
+- Register `WearDataLayerService` for `/finanzas/wear/v1/commands/*` and
+  `/finanzas/wear/v1/request-sync`. It persists commands before starting the
+  `wearBridgeMain` headless engine; removing the service or changing those paths
+  makes offline watch movements stop arriving.
 - Add `FOREGROUND_SERVICE` + `FOREGROUND_SERVICE_DATA_SYNC` permissions and declare the `flutter_foreground_task` service (**do not rename it**) so the sync server can stay alive in the background. Include `android:stopWithTask="true"` so that swiping the app out of recents stops the service **and removes its persistent notification** (otherwise the notification is orphaned once the `HttpServer` — which lives in the main isolate — dies with the process). `stopWithTask` only fires on task removal, so the keep-alive still works for screen-off / background:
   ```xml
   <service
@@ -80,6 +84,7 @@ flutter test             # all tests
 flutter test test/money_test.dart  # single test file
 flutter run              # run on connected device/emulator
 flutter build apk --release
+(cd android && ./gradlew :wear:testDebugUnitTest :wear:assembleRelease)
 dart run build_runner build --delete-conflicting-outputs  # regenerate *.g.dart after model changes
 ```
 
@@ -98,14 +103,18 @@ flutter build apk --release
 mkdir -p ~/Documentos/finanzas
 cp build/app/outputs/flutter-apk/app-release.apk \
    ~/Documentos/finanzas/finanzas-$(git rev-parse --short HEAD).apk
+(cd android && ./gradlew :wear:assembleRelease)
+cp build/wear/outputs/apk/release/wear-release.apk \
+   ~/Documentos/finanzas/finanzas-wear-$(git rev-parse --short HEAD).apk
 ```
 
 `assets/webapp.zip` is checked in as a placeholder (a small "webapp not built" page) so
 `flutter pub get`/`analyze`/`test` never break on a missing declared asset; running the
 two commands above overwrites it in place with the real build — expect `git status` to
 show it modified afterward, and don't commit that (same spirit as `build/`, which is
-git-ignored). `.github/workflows/build-apk.yml` does **not** run the pack step, so
-CI-built APKs ship the placeholder — acceptable for now, see the webapp section.
+git-ignored). `.github/workflows/build-apk.yml` creates a temporary web platform on the
+runner and runs the same build + pack steps, without regenerating or overwriting the
+versioned Android platform.
 
 El Excel del informe se genera con `syncfusion_flutter_xlsio` (≥ 28.2.9, requerido por
 `intl 0.20`). Desde la v28 **no hace falta registrar ninguna clave de licencia**
@@ -140,7 +149,8 @@ the new APK, then re-import.
 ```
 lib/
   main.dart          # init Isar → SeedService → RecurringRepository.materializeDue → ProviderScope → runApp
-                     # + quickAddMain (popup) and paymentIngestMain (headless), both @pragma('vm:entry-point')
+                     # + quickAddMain, paymentIngestMain and wearBridgeMain
+                     #   (secondary/headless entrypoints with @pragma('vm:entry-point'))
   main_web.dart      # entrypoint of the desktop webapp (no Isar; talks HTTP to the phone)
   app.dart           # MaterialApp.router + DynamicColorBuilder + AMOLED dark theme
                      # + lifecycle hooks: linked auto-sync, backup runIfDue, payment drain
@@ -176,6 +186,7 @@ lib/
     settings/        # app settings, goals (planning), dashboard config, nav config, server/payments/backup screens
     security/        # app lock gate + device-credential auth (local_auth) + secure screen
     quick_add/       # translucent popup for the Quick Settings tile (own entrypoint)
+    wear/            # protocol + Isar command processor/snapshot for Wear OS
   shared/widgets/    # AmountField, AsyncValueView, IconColorPicker, MoneyText
   assets/fonts/      # Noto Sans (bundled so report PDFs render the € glyph)
 ```
@@ -183,6 +194,40 @@ lib/
 ### Quick-add popup (second Flutter entrypoint)
 
 The Quick Settings tile opens a translucent popup to add only an income/expense, without launching the full app or passing the app lock. It runs a **separate Dart entrypoint** `quickAddMain` (`lib/main.dart`, annotated `@pragma('vm:entry-point')`) that opens Isar and runs `QuickAddPopupApp` (`lib/features/quick_add/`) — it does **not** mount `FinanzasApp`/`AppLockGate`. Android side: `QuickAddActivity` + `QuickAddTheme` (see setup). The popup reuses the app's theme via `DynamicColorBuilder` + `AppTheme`. Runs in its own engine/isolate; Isar supports multi-isolate access to the same instance.
+
+### Aplicación Wear OS
+
+`android/wear/` es un APK nativo Compose para Wear OS 3+. Usa el mismo
+`applicationId` y certificado que `:app`, declara `android.hardware.type.watch`
+y `standalone=false`; no contiene Isar ni una copia autoritativa de la BD.
+DataStore guarda el último snapshot, la privacidad propia (visible por defecto)
+y la representación optimista de los comandos pendientes.
+La interfaz usa los scaffolds y listas escalables de Wear Material 3: respeta el
+arco de relojes redondos (TicWatch/Galaxy Watch) y mantiene márgenes adaptativos
+en los editores. El botón de alta está en la cabecera, entre refresco y privacidad,
+para que permanezca accesible sin bajar al final de la lista. El snapshot incluye
+`appearance` (`seedColorValue`,
+`dynamicColor`, `amoled`, `themeMode`), de modo que el acento y las superficies
+del reloj siguen el tema configurado en el móvil.
+
+El contrato versionado vive en `/finanzas/wear/v1/`: comandos `DataItem`
+urgentes y persistentes (`commands/<commandId>`), resultados
+(`results/<commandId>`), snapshot de catálogos + últimos 20 movimientos
+(`snapshot`) y un `MessageClient` no persistente solo para `request-sync`.
+Las referencias siempre son UUID; los ids Isar no cruzan dispositivos.
+
+En el móvil, `WearDataLayerService` vuelca cada comando a SharedPreferences
+**antes** de arrancar `WearIngestEngine`. El entrypoint `wearBridgeMain` abre
+Isar, llama a `WearCommandService` y devuelve resultados + snapshot. El comando
+solo se elimina tras publicar un resultado definitivo; `retryable_error` queda
+en cola. Las altas son idempotentes porque el UUID del reloj pasa a ser el UUID
+del movimiento. Ediciones/borrados comparan `baseUpdatedAt`: si el móvil cambió
+esa fila, responden `conflict` y no pisan nada. Los borrados siguen usando el
+tombstone del repositorio.
+
+La primera apertura del reloj necesita contactar una vez con el móvil para
+obtener cuentas/categorías. Después puede crear, editar y borrar sin conexión.
+La webapp no participa: es una integración exclusiva Android ↔ Wear Data Layer.
 
 ### Sincronización LAN (admin/vinculado)
 
@@ -779,27 +824,17 @@ Routes are defined as constants in `Routes` (`lib/core/router/app_router.dart`).
 
 ## CI
 
-`.github/workflows/build-apk.yml` runs on `workflow_dispatch` or pushes to `v*` tags:
-it regenerates `*.g.dart` with `build_runner` and builds a release APK, uploaded as an
-artifact (and attached to a GitHub Release on `v*` tags).
+`.github/workflows/build-apk.yml` runs on every push to `main` and on
+`workflow_dispatch`. It generates `*.g.dart`, builds and packs the desktop webapp,
+builds both release APKs, uploads them as workflow artifacts and creates the GitHub
+Release `build-<full commit SHA>` containing:
 
-To publish a release:
-```bash
-git tag v0.x.y && git push origin v0.x.y
-```
+- `finanzas-<short SHA>.apk`
+- `finanzas-wear-<short SHA>.apk`
 
-**Tres cosas que hacen que la APK de CI NO sea distribuible** (a propósito, pero
-conviene tenerlas presentes):
-1. Va firmada con la **clave de depuración** del runner (no hay keystore en
-   secrets) → no puede actualizar una instalación firmada con `finanzas.keystore`,
-   y su SHA-1 no es el registrado en el cliente OAuth → **Google Drive no funciona**
-   ahí (Nextcloud sí).
-2. **No** ejecuta `dart run tool/pack_webapp.dart`, así que lleva el
-   `assets/webapp.zip` placeholder: el móvil serviría la página de "aún no
-   compilada" en vez de la webapp.
-3. ⚠️ **Deuda técnica:** el workflow sigue ejecutando
-   `flutter create . --org com.hectorruz --platforms=android` y parcheando el
-   manifest con `sed`, herencia de cuando `android/` no estaba versionado. Hoy
-   `android/` **sí lo está**, así que ese paso pisa el manifest y el Gradle
-   commiteados y cambia el `applicationId` a `com.hectorruz.finanzas`. Habría que
-   borrar esos dos pasos (checkout → pub get → build_runner → build). Ver AGENTS.md.
+CI restores `android/app/finanzas.keystore` and `android/key.properties` from
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
+`ANDROID_KEY_PASSWORD`. All four secrets are mandatory: the job fails rather than
+silently publishing debug-signed APKs. The temporary web platform is created outside
+the checkout and only its `web/` directory is copied in, so the versioned Android
+platform is never regenerated.
