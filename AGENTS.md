@@ -19,8 +19,9 @@ parece "servidor" es un `HttpServer` que corre **en el propio móvil** para sinc
 otro móvil por Wi-Fi y para servir una webapp de escritorio. La interfaz y todos los
 comentarios/documentación están **en español**.
 
-Estado: en uso real por el autor. No hay versionado semántico serio (`0.1.0+1`); la unidad
-de entrega es el **commit + APK** (`finanzas-<hash>.apk`).
+Estado: en uso real por el autor. Las entregas usan SemVer estable (`v1.0.0`) y un
+`versionCode`/build creciente en `pubspec.yaml`. La unidad publicada es el tag + GitHub
+Release con APK móvil y Wear versionados.
 
 ---
 
@@ -47,8 +48,8 @@ flutter build web -t lib/main_web.dart
 dart run tool/pack_webapp.dart          # → assets/webapp.zip (se modifica, NO lo commitees)
 flutter build apk --release
 (cd android && ./gradlew :wear:assembleRelease)
-cp build/app/outputs/flutter-apk/app-release.apk ~/Documentos/finanzas/finanzas-$(git rev-parse --short HEAD).apk
-cp build/wear/outputs/apk/release/wear-release.apk ~/Documentos/finanzas/finanzas-wear-$(git rev-parse --short HEAD).apk
+cp build/app/outputs/flutter-apk/app-release.apk ~/Documentos/finanzas/finanzas-v1.0.0.apk
+cp build/wear/outputs/apk/release/wear-release.apk ~/Documentos/finanzas/finanzas-wear-v1.0.0.apk
 ```
 
 ---
@@ -77,8 +78,8 @@ cp build/wear/outputs/apk/release/wear-release.apk ~/Documentos/finanzas/finanza
    `fix(informes): …`, `test: …`.
 7. **Antes de dar algo por terminado:** `flutter analyze` + `flutter test` en verde. Si
    tocaste modelos Isar, `build_runner` antes.
-8. **Al cerrar una feature**, el flujo habitual del autor es: commit → push a `main` →
-   compilar la APK de release y copiarla a `~/Documentos/finanzas/`.
+8. **Al cerrar una release**, actualiza `MAJOR.MINOR.PATCH+BUILD`, integra y prueba en
+   `main`, crea el tag `vMAJOR.MINOR.PATCH` y súbelo. Solo el tag publica GitHub Release.
 
 ---
 
@@ -98,6 +99,7 @@ cp build/wear/outputs/apk/release/wear-release.apk ~/Documentos/finanzas/finanza
 | Copias en la nube | `lib/features/backup/` |
 | Lector de notificaciones de pago | `lib/features/payments/` + `android/app/src/main/kotlin/…` |
 | Wear OS / Data Layer | `lib/features/wear/` + `android/wear/` + `android/app/src/main/kotlin/…/Wear*` |
+| Actualizaciones GitHub | `android/update-core/` + clases `*Actualizacion*` de móvil/Wear |
 | Rutas | `lib/core/router/app_router.dart` (constantes en `Routes`) |
 
 **Cuatro entrypoints Dart** en `lib/main.dart`:
@@ -134,6 +136,9 @@ renombras o los "limpias" por parecer código muerto, **rompes features enteras*
 - **Wear usa UUID, nunca ids Isar.** El reloj no abre la BD: manda comandos
   persistentes por Data Layer y el móvil los aplica en `wearBridgeMain`. No borres
   `WearDataLayerService`, `WearIngestEngine` ni cambies las rutas `/finanzas/wear/v1/`.
+- **Release = contrato exacto:** tag `vX.Y.Z`, `pubspec.yaml` con la misma versión y
+  build creciente, assets `finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk`. El
+  actualizador rechaza nombres, hashes, firmas, paquetes o form factors incoherentes.
 
 ---
 
@@ -147,7 +152,8 @@ renombras o los "limpias" por parecer código muerto, **rompes features enteras*
 - **Nunca `android:process` en el listener de pagos**: Isar admite varios isolates pero
   **no** varios procesos → corrupción de la BD.
 - **`cancelAll()` de notificaciones está prohibido**: cada feature cancela solo *sus* ids
-  (recurrentes = id de la regla, copias `800000000`, pagos `810000000+`, sync `900000000+`).
+  (recurrentes = id de la regla, copias `800000000`, pagos `810000000+`,
+  actualizaciones `820000000+`, sync `900000000+`).
 - **`assets/webapp.zip` aparece modificado tras empaquetar**: es esperado, no lo commitees
   (el repo guarda el placeholder).
 - **El bundling de assets de Flutter no es recursivo**: por eso la webapp viaja como zip y

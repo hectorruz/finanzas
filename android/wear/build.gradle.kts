@@ -7,13 +7,18 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val localProperties = Properties().apply {
-    rootProject.file("local.properties").inputStream().use(::load)
-}
-val mobileVersionCode =
-    localProperties.getProperty("flutter.versionCode", "1").toInt()
-val mobileVersionName =
-    localProperties.getProperty("flutter.versionName", "0.1.0")
+// pubspec.yaml es la única fuente de versión también cuando Wear se compila
+// directamente con Gradle, sin que Flutter haya regenerado local.properties.
+val pubspecVersion = rootProject.file("../pubspec.yaml")
+    .readLines()
+    .first { it.startsWith("version:") }
+    .substringAfter("version:")
+    .trim()
+val versionMatch = Regex("""^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$""")
+    .matchEntire(pubspecVersion)
+    ?: error("pubspec.yaml debe declarar version: X.Y.Z+BUILD")
+val mobileVersionName = versionMatch.groupValues[1]
+val mobileVersionCode = versionMatch.groupValues[2].toInt()
 
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -83,6 +88,7 @@ kotlin {
 }
 
 dependencies {
+    implementation(project(":update-core"))
     val composeBom = platform("androidx.compose:compose-bom:2026.06.00")
     implementation(composeBom)
     androidTestImplementation(composeBom)

@@ -89,6 +89,27 @@
                 <action android:name="com.htc.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+        <!-- Actualizador de GitHub Releases: JobScheduler comprueba aunque la
+             interfaz esté cerrada; DownloadManager entrega el APK terminado. -->
+        <service
+            android:name=".ServicioComprobacionActualizaciones"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".ReceptorDescargaActualizacion"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+        <receiver
+            android:name=".ReceptorArranqueActualizaciones"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
         <!-- Servicio en primer plano del servidor de sync (no cambiar el nombre:
              lo referencia flutter_foreground_task). -->
         <service

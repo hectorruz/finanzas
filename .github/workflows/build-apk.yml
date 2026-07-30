@@ -1,13 +1,11 @@
 name: Publicar APK
 
-# Cada push a main produce una release identificada por el commit. El keystore
-# y sus contraseñas se restauran desde GitHub Actions Secrets para que los dos
-# APK puedan actualizar instalaciones anteriores.
+# Solo un tag SemVer estable publica una release. El tag, la versión declarada
+# en pubspec.yaml y los nombres de los APK deben coincidir.
 on:
   push:
-    branches:
-      - main
-  workflow_dispatch:
+    tags:
+      - "v*.*.*"
 
 permissions:
   contents: write
@@ -22,6 +20,35 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validar versión y procedencia del tag
+        id: version
+        shell: bash
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::El tag debe tener el formato vMAJOR.MINOR.PATCH"
+            exit 1
+          fi
+          PUBSPEC_VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+)\+([0-9]+).*$/\1/p' pubspec.yaml)"
+          BUILD_NUMBER="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+)\+([0-9]+).*$/\2/p' pubspec.yaml)"
+          if [[ -z "$PUBSPEC_VERSION" || -z "$BUILD_NUMBER" ]]; then
+            echo "::error::pubspec.yaml debe declarar version: X.Y.Z+BUILD"
+            exit 1
+          fi
+          if [[ "$TAG" != "v$PUBSPEC_VERSION" ]]; then
+            echo "::error::El tag $TAG no coincide con pubspec.yaml ($PUBSPEC_VERSION)"
+            exit 1
+          fi
+          git fetch origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::El commit etiquetado no pertenece a main"
+            exit 1
+          fi
+          printf 'version=%s\n' "$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
+          printf 'build_number=%s\n' "$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
@@ -40,6 +67,17 @@ jobs:
 
       - name: Generar código de Isar (build_runner)
         run: dart run build_runner build --delete-conflicting-outputs
+
+      - name: Analizar y probar Flutter
+        run: |
+          # El repositorio conserva avisos heredados del salto de SDK; los
+          # errores sí son fatales y la salida completa queda en el job.
+          flutter analyze --no-fatal-warnings --no-fatal-infos
+          flutter test
+
+      - name: Probar código Android y Wear OS
+        working-directory: android
+        run: ./gradlew :update-core:testDebugUnitTest :app:testDebugUnitTest :wear:testDebugUnitTest
 
       - name: Preparar plataforma web sin modificar Android
         run: |
@@ -79,29 +117,28 @@ jobs:
         run: ./gradlew :wear:assembleRelease
 
       - name: Preparar artefactos
-        id: metadata
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          SHORT_SHA="${GITHUB_SHA::7}"
           mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/finanzas-${SHORT_SHA}.apk"
-          cp build/wear/outputs/apk/release/wear-release.apk "dist/finanzas-wear-${SHORT_SHA}.apk"
-          printf 'short_sha=%s\n' "$SHORT_SHA" >> "$GITHUB_OUTPUT"
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/finanzas-v${VERSION}.apk"
+          cp build/wear/outputs/apk/release/wear-release.apk "dist/finanzas-wear-v${VERSION}.apk"
           ls -lh dist
 
       - name: Subir APK como artefactos del workflow
         uses: actions/upload-artifact@v4
         with:
-          name: finanzas-${{ steps.metadata.outputs.short_sha }}
+          name: finanzas-v${{ steps.version.outputs.version }}
           path: dist/*.apk
           if-no-files-found: error
 
       - name: Publicar GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.sha }}
-          name: Finanzas ${{ steps.metadata.outputs.short_sha }}
+          tag_name: ${{ github.ref_name }}
+          name: Finanzas v${{ steps.version.outputs.version }}
           body: |
-            Compilación automática del commit `${{ github.sha }}`.
+            Versión `${{ steps.version.outputs.version }}`.
 
             Incluye la aplicación móvil y la aplicación compañera para Wear OS.
           files: dist/*.apk

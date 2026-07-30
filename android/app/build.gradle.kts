@@ -75,6 +75,7 @@ flutter {
 }
 
 dependencies {
+    implementation(project(":update-core"))
     // Requerido por flutter_local_notifications (core library desugaring).
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
     // Canal oficial entre el teléfono Android y la aplicación Wear OS.

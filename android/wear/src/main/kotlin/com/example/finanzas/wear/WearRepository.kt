@@ -58,6 +58,7 @@ class WearRepository(private val context: Context) : DataClient.OnDataChangedLis
                 snapshot = snapshotRaw?.let(WearJson::parseSnapshot) ?: WearSnapshot.EMPTY,
                 pending = pendingRaw?.let(WearJson::parsePendingList) ?: emptyList(),
                 hideAmounts = preferences[HIDE_AMOUNTS_KEY] ?: false,
+                message = ActualizacionesWear.mensajePendiente(context),
             )
             dataClient.addListener(this).await()
             loadExistingItems()

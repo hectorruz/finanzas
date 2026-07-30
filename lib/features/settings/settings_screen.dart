@@ -12,6 +12,7 @@ import '../../data/backup_service.dart';
 import '../../data/repositories/recurring_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../shared/widgets/icon_color_picker.dart';
+import '../../shared/widgets/version_update_tile.dart';
 import '../security/app_lock_service.dart';
 import '../security/privacy_screen_gate.dart';
 import '../sync/sync_service.dart';
@@ -51,8 +52,7 @@ class SettingsScreen extends ConsumerWidget {
                 children: [
                   for (final color in kPaletteColors)
                     GestureDetector(
-                      onTap: () =>
-                          repo.update((s) => s.seedColorValue = color),
+                      onTap: () => repo.update((s) => s.seedColorValue = color),
                       child: CircleAvatar(
                         backgroundColor: Color(color),
                         radius: 16,
@@ -166,8 +166,8 @@ class SettingsScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.dns_outlined),
             title: const Text('Ajustes del servidor'),
-            subtitle: const Text(
-                'Nombre, segundo plano, puerto, PIN y dispositivos'),
+            subtitle:
+                const Text('Nombre, segundo plano, puerto, PIN y dispositivos'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.serverSettings),
           ),
@@ -219,7 +219,7 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => _wipe(context, ref),
           ),
           const SizedBox(height: 24),
-          const Center(child: Text('Finanzas · v0.1.0')),
+          const VersionUpdateTile(),
           const SizedBox(height: 24),
         ],
       ),

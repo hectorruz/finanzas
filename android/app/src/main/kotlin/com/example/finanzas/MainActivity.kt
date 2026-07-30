@@ -12,12 +12,15 @@ class MainActivity : FlutterFragmentActivity() {
     /** Acción pendiente entregada por un Quick Settings Tile (arranque en frío). */
     private var pendingAction: String? = null
     private var channel: MethodChannel? = null
+    private var abrirActualizacionesPendiente = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
         // Capturar la acción del intent que arrancó la actividad.
         pendingAction = intent?.getStringExtra(EXTRA_QUICK_ACTION)
+        abrirActualizacionesPendiente =
+            intent?.getBooleanExtra(EXTRA_ABRIR_ACTUALIZACIONES, false) == true
 
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL).apply {
             setMethodCallHandler { call, result ->
@@ -59,24 +62,52 @@ class MainActivity : FlutterFragmentActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATES_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getStatus" -> result.success(
+                        GestorActualizaciones.estado(this) + mapOf(
+                            "abrirActualizaciones" to abrirActualizacionesPendiente,
+                        ),
+                    ).also { abrirActualizacionesPendiente = false }
+                    "checkNow" -> GestorActualizaciones.comprobar(
+                        this,
+                        manual = true,
+                    ) { estado -> runOnUiThread { result.success(estado) } }
+                    "installPending" ->
+                        result.success(GestorActualizaciones.abrirPendiente(this))
+                    else -> result.notImplemented()
+                }
+            }
+
+        ProgramadorActualizaciones.programar(this)
+        GestorActualizaciones.limpiarTrasInstalar(this)
+        GestorActualizaciones.comprobar(this, manual = false)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        val action = intent.getStringExtra(EXTRA_QUICK_ACTION) ?: return
-        // La app ya corre: entregar la acción directamente a Flutter.
-        val ch = channel
-        if (ch != null) {
-            ch.invokeMethod("onQuickAction", action)
-        } else {
-            pendingAction = action
+        val action = intent.getStringExtra(EXTRA_QUICK_ACTION)
+        if (action != null) {
+            // La app ya corre: entregar la acción directamente a Flutter.
+            val ch = channel
+            if (ch != null) {
+                ch.invokeMethod("onQuickAction", action)
+            } else {
+                pendingAction = action
+            }
         }
+        abrirActualizacionesPendiente =
+            intent.getBooleanExtra(EXTRA_ABRIR_ACTUALIZACIONES, false)
     }
 
     companion object {
         const val CHANNEL = "com.example.finanzas/quick_tile"
         const val SECURE_CHANNEL = "com.example.finanzas/secure_screen"
+        const val UPDATES_CHANNEL = "com.example.finanzas/updates"
         const val EXTRA_QUICK_ACTION = "quick_action"
+        const val EXTRA_ABRIR_ACTUALIZACIONES = "abrir_actualizaciones"
     }
 }

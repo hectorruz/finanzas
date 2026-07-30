@@ -91,8 +91,9 @@ dart run build_runner build --delete-conflicting-outputs  # regenerate *.g.dart 
 ## Building the APK
 
 Always commit first, then build the release APK and copy it to `~/Documentos/finanzas/`
-named `finanzas-<commit>.apk`, where `<commit>` is the short hash of the commit that
-produced it. To ship a working desktop webapp (see "Webapp de escritorio" below), pack it
+named `finanzas-v<version>.apk`. `pubspec.yaml` is the source of truth:
+`version: MAJOR.MINOR.PATCH+BUILD`, where BUILD increases on every release. To ship a
+working desktop webapp (see "Webapp de escritorio" below), pack it
 into `assets/webapp.zip` **before** building the APK — otherwise the phone serves the
 "not built yet" placeholder page:
 
@@ -102,10 +103,10 @@ dart run tool/pack_webapp.dart
 flutter build apk --release
 mkdir -p ~/Documentos/finanzas
 cp build/app/outputs/flutter-apk/app-release.apk \
-   ~/Documentos/finanzas/finanzas-$(git rev-parse --short HEAD).apk
+   ~/Documentos/finanzas/finanzas-v1.0.0.apk
 (cd android && ./gradlew :wear:assembleRelease)
 cp build/wear/outputs/apk/release/wear-release.apk \
-   ~/Documentos/finanzas/finanzas-wear-$(git rev-parse --short HEAD).apk
+   ~/Documentos/finanzas/finanzas-wear-v1.0.0.apk
 ```
 
 `assets/webapp.zip` is checked in as a placeholder (a small "webapp not built" page) so
@@ -213,7 +214,8 @@ del reloj siguen el tema configurado en el móvil.
 El contrato versionado vive en `/finanzas/wear/v1/`: comandos `DataItem`
 urgentes y persistentes (`commands/<commandId>`), resultados
 (`results/<commandId>`), snapshot de catálogos + últimos 20 movimientos
-(`snapshot`) y un `MessageClient` no persistente solo para `request-sync`.
+(`snapshot`), actualizaciones como Asset (`updates/<version>`) y un
+`MessageClient` no persistente solo para `request-sync`.
 Las referencias siempre son UUID; los ids Isar no cruzan dispositivos.
 
 En el móvil, `WearDataLayerService` vuelca cada comando a SharedPreferences
@@ -228,6 +230,30 @@ tombstone del repositorio.
 La primera apertura del reloj necesita contactar una vez con el móvil para
 obtener cuentas/categorías. Después puede crear, editar y borrar sin conexión.
 La webapp no participa: es una integración exclusiva Android ↔ Wear Data Layer.
+
+### Actualizaciones desde GitHub Releases
+
+El núcleo Kotlin compartido `android/update-core/` implementa SemVer estable, selección
+de releases, digest SHA-256, inspección del APK, comparación de certificado/form factor
+y el salto controlado al instalador del sistema. El estado vive en SharedPreferences,
+no en Isar: es local, no se sincroniza ni entra en el backup. Flutter solo consulta ese
+estado por `com.example.finanzas/updates` para mostrar la versión real, buscar ahora y
+abrir un APK ya verificado.
+
+En móvil, `JobScheduler` hace una comprobación inexacta cada 24 h incluso sin interfaz
+(tras `force-stop`, Android no reanuda jobs hasta abrir la app). Los fallos reintentan
+tras 6 h. `DownloadManager` recibe ambos APK con restricción Wi-Fi y conserva la descarga
+entre procesos/reinicios. Solo se aceptan assets exactos
+`finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk` con digest de GitHub, paquete
+`com.example.finanzas`, versión superior y el certificado instalado. Notificaciones:
+estado `820000000`, lista `820000001`, error `820000002`.
+
+El APK Wear validado se publica como Asset persistente en
+`/finanzas/wear/v1/updates/<version>`. `ReceptorActualizacionWear` puede despertar con la
+interfaz cerrada, lo copia a almacenamiento privado, repite todas las verificaciones y
+avisa en el reloj. Android/One UI siempre muestran su confirmación; si falta el permiso
+de origen desconocido se abre su ajuste. La v1.0.0 es el bootstrap manual en ambos
+dispositivos; el receptor permite el flujo automático desde v1.0.1.
 
 ### Sincronización LAN (admin/vinculado)
 
@@ -824,13 +850,13 @@ Routes are defined as constants in `Routes` (`lib/core/router/app_router.dart`).
 
 ## CI
 
-`.github/workflows/build-apk.yml` runs on every push to `main` and on
-`workflow_dispatch`. It generates `*.g.dart`, builds and packs the desktop webapp,
-builds both release APKs, uploads them as workflow artifacts and creates the GitHub
-Release `build-<full commit SHA>` containing:
+`.github/workflows/build-apk.yml` runs only when a stable SemVer tag (`vX.Y.Z`) is
+pushed. It verifies that the tag matches `pubspec.yaml`, that the tagged commit belongs
+to `main`, runs Flutter/Android/Wear tests, packs the desktop webapp and creates the
+versioned GitHub Release containing:
 
-- `finanzas-<short SHA>.apk`
-- `finanzas-wear-<short SHA>.apk`
+- `finanzas-vX.Y.Z.apk`
+- `finanzas-wear-vX.Y.Z.apk`
 
 CI restores `android/app/finanzas.keystore` and `android/key.properties` from
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` and
