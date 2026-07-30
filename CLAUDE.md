@@ -205,8 +205,8 @@ DataStore guarda el último snapshot, la privacidad propia (visible por defecto)
 y la representación optimista de los comandos pendientes.
 La interfaz usa los scaffolds y listas escalables de Wear Material 3: respeta el
 arco de relojes redondos (TicWatch/Galaxy Watch) y mantiene márgenes adaptativos
-en los editores. El botón de alta está en la cabecera, entre refresco y privacidad,
-para que permanezca accesible sin bajar al final de la lista. El snapshot incluye
+en los editores. El botón ancho de alta está justo encima de la lista de
+movimientos; la cabecera conserva refresco y privacidad. El snapshot incluye
 `appearance` (`seedColorValue`,
 `dynamicColor`, `amoled`, `themeMode`), de modo que el acento y las superficies
 del reloj siguen el tema configurado en el móvil.
@@ -230,6 +230,18 @@ tombstone del repositorio.
 La primera apertura del reloj necesita contactar una vez con el móvil para
 obtener cuentas/categorías. Después puede crear, editar y borrar sin conexión.
 La webapp no participa: es una integración exclusiva Android ↔ Wear Data Layer.
+
+El reloj también declara su propio
+`WearPaymentNotificationListenerService`. El móvil publica como `DataItem`
+persistente `/finanzas/wear/v1/payment-reader-config` el gate del lector y los
+paquetes derivados de sus reglas; Wear no recibe ni duplica las regex. Si el
+lector está activo, la interfaz del reloj ofrece abrir el permiso de acceso a
+notificaciones de Wear OS. Cada captura admitida viaja sin interpretar por
+`payment-notifications/<uuid>` y queda encolada aunque el móvil esté
+desconectado. `WearDataLayerService` la vuelve a validar y la inserta en el
+buffer nativo del móvil, donde usa el parser, reglas, resolución de
+cuenta/categoría y deduplicación habituales. Por eso una notificación reflejada
+en ambos dispositivos no crea dos gastos.
 
 ### Actualizaciones desde GitHub Releases
 
@@ -511,6 +523,12 @@ Vive fuera del engine de Flutter → captura pagos **aunque la app esté cerrada
 `lib/core/platform/payment_notifications.dart` (tolerante a
 `MissingPluginException` en tests/no-Android). Los paquetes de origen se
 **derivan** de las reglas (Wallet + `notificationAppRules`).
+
+El mismo gate y esos paquetes se publican al reloj mediante
+`WearPaymentConfigPublisher`; el listener de Wear manda la captura en bruto de
+vuelta al móvil. `captureFromWear` entra por el mismo buffer y vuelve a validar
+el paquete contra la configuración vigente antes de arrancar la ingesta. Las
+reglas regex no se copian ni se interpretan en el reloj.
 
 **Parser puro (`notification_parser.dart`, testeado):** `NotificationRule`
 (paquete + regex opcionales `merchantRegex`/`amountRegex`/`cardRegex` +

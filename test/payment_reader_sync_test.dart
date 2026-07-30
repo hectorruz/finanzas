@@ -48,6 +48,10 @@ void main() {
     expect(callTo('setReaderEnabled')?.arguments, isTrue);
     expect(callTo('setSourcePackages')?.arguments,
         contains(NotificationRule.walletPackage));
+    expect(calls.map((call) => call.method), [
+      'setSourcePackages',
+      'setReaderEnabled',
+    ]);
   });
 
   test('con el lector apagado espeja false', () async {

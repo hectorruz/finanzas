@@ -35,6 +35,31 @@
             </intent-filter>
         </service>
 
+        <!-- Espeja gate + paquetes del lector aunque la interfaz esté cerrada. -->
+        <service
+            android:name=".WearPaymentConfigService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:path="/finanzas/wear/v1/payment-reader-config" />
+            </intent-filter>
+        </service>
+
+        <!-- Captura pagos hechos con el reloj. El usuario concede el acceso
+             desde los ajustes del propio Wear OS. -->
+        <service
+            android:name=".WearPaymentNotificationListenerService"
+            android:exported="true"
+            android:label="Finanzas · Pagos"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+
         <receiver
             android:name=".ReceptorPaqueteActualizadoWear"
             android:exported="false">

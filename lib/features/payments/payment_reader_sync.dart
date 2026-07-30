@@ -12,10 +12,13 @@ import 'notification_parser.dart';
 /// cada arranque y tras cualquier cambio en los ajustes de pagos.
 Future<void> syncPaymentReaderToNative(SettingsRepository repo) async {
   final s = await repo.getOrCreate();
+  if (s.paymentReaderEnabled) {
+    // Paquetes primero: al encender, ni el móvil ni Wear ven una ventana breve
+    // con el lector activo y la lista de orígenes anterior.
+    await PaymentNotifications.setSourcePackages(
+        paymentSourcePackages(s.notificationAppRules));
+  }
   await PaymentNotifications.setReaderEnabled(s.paymentReaderEnabled);
-  if (!s.paymentReaderEnabled) return;
-  await PaymentNotifications.setSourcePackages(
-      paymentSourcePackages(s.notificationAppRules));
 }
 
 /// Paquetes cuyas notificaciones hay que capturar: Wallet (regla implícita, no

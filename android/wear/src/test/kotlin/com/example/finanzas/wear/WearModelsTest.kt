@@ -158,6 +158,45 @@ class WearModelsTest {
     }
 
     @Test
+    fun `parsea la configuracion del lector enviada por el movil`() {
+        val raw = JSONObject()
+            .put("version", 1)
+            .put("enabled", true)
+            .put(
+                "sourcePackages",
+                JSONArray()
+                    .put("com.google.android.apps.walletnfcrel")
+                    .put("com.banco.app"),
+            )
+            .toString()
+
+        val config = WearJson.parsePaymentReaderConfig(raw)
+
+        assertTrue(config.enabled)
+        assertEquals(
+            setOf("com.google.android.apps.walletnfcrel", "com.banco.app"),
+            config.sourcePackages,
+        )
+    }
+
+    @Test
+    fun `serializa una captura del reloj sin interpretar el pago`() {
+        val raw = WearJson.paymentNotification(
+            packageName = "com.banco.app",
+            title = "Pago realizado",
+            text = "12,34 € en Comercio",
+            postedAt = 1_785_312_000_000,
+        )
+        val parsed = JSONObject(raw)
+
+        assertEquals(1, parsed.getInt("version"))
+        assertEquals("com.banco.app", parsed.getString("package"))
+        assertEquals("Pago realizado", parsed.getString("title"))
+        assertEquals("12,34 € en Comercio", parsed.getString("text"))
+        assertEquals(1_785_312_000_000, parsed.getLong("postedAt"))
+    }
+
+    @Test
     fun `privacidad oculta por completo el importe`() {
         assertEquals(
             "••••",

@@ -143,6 +143,13 @@
                     android:pathPrefix="/finanzas/wear/v1/commands/" />
             </intent-filter>
             <intent-filter>
+                <action android:name="com.google.android.gms.wearable.DATA_CHANGED" />
+                <data
+                    android:scheme="wear"
+                    android:host="*"
+                    android:pathPrefix="/finanzas/wear/v1/payment-notifications/" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
                 <data
                     android:scheme="wear"

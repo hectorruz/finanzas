@@ -15,6 +15,8 @@ const val COMMAND_PREFIX = "/finanzas/wear/v1/commands/"
 const val RESULT_PREFIX = "/finanzas/wear/v1/results/"
 const val SNAPSHOT_PATH = "/finanzas/wear/v1/snapshot"
 const val REQUEST_SYNC_PATH = "/finanzas/wear/v1/request-sync"
+const val PAYMENT_READER_CONFIG_PATH = "/finanzas/wear/v1/payment-reader-config"
+const val PAYMENT_NOTIFICATION_PREFIX = "/finanzas/wear/v1/payment-notifications/"
 const val PHONE_CAPABILITY = "finanzas_phone"
 
 enum class MovementType(val wireName: String) {
@@ -78,6 +80,11 @@ data class WearAppearance(
     val dynamicColor: Boolean = true,
     val amoled: Boolean = true,
     val themeMode: String = "system",
+)
+
+data class WearPaymentReaderConfig(
+    val enabled: Boolean = false,
+    val sourcePackages: Set<String> = emptySet(),
 )
 
 data class WearSnapshot(
@@ -160,6 +167,35 @@ data class CommandResult(
 )
 
 object WearJson {
+    fun parsePaymentReaderConfig(raw: String): WearPaymentReaderConfig {
+        val root = JSONObject(raw)
+        require(root.getInt("version") == WEAR_PROTOCOL_VERSION) {
+            "Versión de configuración de pagos incompatible"
+        }
+        val sources = root.getJSONArray("sourcePackages")
+        return WearPaymentReaderConfig(
+            enabled = root.optBoolean("enabled", false),
+            sourcePackages = buildSet {
+                repeat(sources.length()) { index ->
+                    sources.optString(index).takeIf(String::isNotBlank)?.let(::add)
+                }
+            },
+        )
+    }
+
+    fun paymentNotification(
+        packageName: String,
+        title: String,
+        text: String,
+        postedAt: Long,
+    ): String = JSONObject()
+        .put("version", WEAR_PROTOCOL_VERSION)
+        .put("package", packageName)
+        .put("title", title)
+        .put("text", text)
+        .put("postedAt", postedAt)
+        .toString()
+
     fun parseSnapshot(raw: String): WearSnapshot {
         val root = JSONObject(raw)
         require(root.getInt("version") == WEAR_PROTOCOL_VERSION) {

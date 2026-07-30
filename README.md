@@ -22,7 +22,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Categorías** | Categorías de ingreso/gasto con subcategorías de profundidad ilimitada, icono y color. |
 | **Recurrentes** | Plantillas (nómina, suscripciones…) con frecuencia × intervalo; se materializan solas al abrir la app y avisan con una **notificación local** configurable. |
 | **Tickets (OCR)** | Escaneo **on-device** con ML Kit: comercio, total y fecha con marca de confianza, memoria de correcciones comercio → categoría, detección de duplicados y copia de la foto al álbum "Finanzas" de la galería. |
-| **Pagos automáticos** | Lee las notificaciones de pago (Google Wallet y **cualquier app** con reglas regex propias) y **crea el gasto aunque la app esté cerrada**. |
+| **Pagos automáticos** | Lee en el móvil o el reloj las notificaciones de pago (Google Wallet y **cualquier app** con reglas regex propias) y **crea el gasto aunque la app esté cerrada**. |
 | **Dashboard** | Rejilla de tarjetas configurable (saldo total, saldos por cuenta, comparativa mensual, últimos movimientos, alta rápida, escanear ticket, objetivos) y **modo privacidad** (el ojo de la barra superior oculta todos los importes). |
 | **Objetivos** | Metas de ahorro con dos modos de planificación: aporto X €/mes → fecha estimada, o fijo la fecha → aporte mensual necesario. |
 | **Informes** | Informe con portada de tarjetas personalizable, evolución temporal, rankings por categoría/cuenta/concepto, medias, récords y comparativa con el periodo anterior; se exporta a **PDF** y a **Excel** (con formato condicional, autofiltro y cabecera congelada). |
@@ -32,7 +32,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
 | **Alta rápida** | Tile de Ajustes rápidos que abre un popup translúcido para apuntar un gasto sin abrir la app ni pasar el bloqueo. |
 | **Actualizaciones** | Comprueba GitHub Releases incluso con la app cerrada, descarga por Wi-Fi los APK firmados del móvil y Wear OS y avisa para confirmar su instalación. |
-| **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, edición, borrado, cola sin conexión y privacidad propia. |
+| **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, captura de pagos hechos con el reloj usando las reglas del móvil, edición, borrado, cola sin conexión y privacidad propia. |
 
 ---
 

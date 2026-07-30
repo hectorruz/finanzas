@@ -1,9 +1,11 @@
 package com.example.finanzas.wear
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
@@ -68,6 +70,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
+    private var notificationAccessGranted by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ActualizacionesWear.limpiarSiInstalada(this)
@@ -79,13 +83,28 @@ class MainActivity : ComponentActivity() {
         }
         setContent {
             val viewModel: WearViewModel = viewModel()
-            FinanzasWearApp(viewModel)
+            FinanzasWearApp(
+                viewModel = viewModel,
+                notificationAccessGranted = notificationAccessGranted,
+                onRequestNotificationAccess = {
+                    startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                },
+            )
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        notificationAccessGranted = WearNotificationAccess.isGranted(this)
     }
 }
 
 @Composable
-fun FinanzasWearApp(viewModel: WearViewModel) {
+fun FinanzasWearApp(
+    viewModel: WearViewModel,
+    notificationAccessGranted: Boolean,
+    onRequestNotificationAccess: () -> Unit,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<WearMovement?>(null) }
     var creating by remember { mutableStateOf(false) }
@@ -113,6 +132,8 @@ fun FinanzasWearApp(viewModel: WearViewModel) {
                 onEdit = { editing = it },
                 onRefresh = viewModel::refresh,
                 onTogglePrivacy = { viewModel.setHideAmounts(!state.hideAmounts) },
+                notificationAccessGranted = notificationAccessGranted,
+                onRequestNotificationAccess = onRequestNotificationAccess,
                 onDismissMessage = viewModel::clearMessage,
             )
         }
@@ -132,6 +153,8 @@ internal fun MovementListScreen(
     onEdit: (WearMovement) -> Unit,
     onRefresh: () -> Unit,
     onTogglePrivacy: () -> Unit,
+    notificationAccessGranted: Boolean,
+    onRequestNotificationAccess: () -> Unit,
     onDismissMessage: () -> Unit,
 ) {
     val rows = displayMovements(state)
@@ -166,23 +189,10 @@ internal fun MovementListScreen(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.SpaceAround,
                     ) {
                         RoundAction("Actualizar", onRefresh) {
                             Icon(Icons.Default.Refresh, contentDescription = null)
-                        }
-                        RoundAction(
-                            description = "Añadir movimiento",
-                            onClick = onAdd,
-                            enabled = state.snapshot.accounts.any { !it.archived },
-                            emphasized = true,
-                            tag = "add_movement",
-                        ) {
-                            Icon(
-                                Icons.Default.Add,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                            )
                         }
                         RoundAction(
                             if (state.hideAmounts) {
@@ -229,6 +239,39 @@ internal fun MovementListScreen(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
+                }
+            }
+
+            if (state.paymentReaderEnabled && !notificationAccessGranted) {
+                item {
+                    Button(
+                        onClick = onRequestNotificationAccess,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = roundPadding)
+                            .testTag("grant_notification_access"),
+                    ) {
+                        Text(
+                            "Permitir pagos del reloj",
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+            }
+
+            item {
+                Button(
+                    onClick = onAdd,
+                    enabled = state.snapshot.accounts.any { !it.archived },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = roundPadding)
+                        .testTag("add_movement"),
+                ) {
+                    Icon(Icons.Default.Add, contentDescription = null)
+                    Spacer(Modifier.size(4.dp))
+                    Text("Añadir movimiento")
                 }
             }
 

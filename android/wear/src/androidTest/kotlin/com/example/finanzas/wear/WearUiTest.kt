@@ -8,6 +8,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.wear.compose.material3.MaterialTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.time.Instant
@@ -51,6 +52,8 @@ class WearUiTest {
                     onEdit = {},
                     onRefresh = {},
                     onTogglePrivacy = {},
+                    notificationAccessGranted = true,
+                    onRequestNotificationAccess = {},
                     onDismissMessage = {},
                 )
             }
@@ -60,6 +63,36 @@ class WearUiTest {
         compose.onNodeWithTag("add_movement").assertIsDisplayed()
         compose.onNodeWithText("Compra").assertIsDisplayed()
         compose.onNodeWithText("••••").assertIsDisplayed()
+        assertTrue(
+            compose.onNodeWithTag("add_movement")
+                .fetchSemanticsNode().boundsInRoot.top <
+                compose.onNodeWithText("Compra")
+                    .fetchSemanticsNode().boundsInRoot.top,
+        )
+    }
+
+    @Test
+    fun pideAccesoALasNotificacionesSiLosPagosEstanActivos() {
+        compose.setContent {
+            MaterialTheme {
+                MovementListScreen(
+                    state = WearUiState(
+                        snapshot = snapshot,
+                        paymentReaderEnabled = true,
+                    ),
+                    onAdd = {},
+                    onEdit = {},
+                    onRefresh = {},
+                    onTogglePrivacy = {},
+                    notificationAccessGranted = false,
+                    onRequestNotificationAccess = {},
+                    onDismissMessage = {},
+                )
+            }
+        }
+
+        compose.onNodeWithTag("grant_notification_access").assertIsDisplayed()
+        compose.onNodeWithTag("add_movement").assertIsDisplayed()
     }
 
     @Test

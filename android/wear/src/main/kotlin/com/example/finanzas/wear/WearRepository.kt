@@ -29,6 +29,7 @@ data class WearUiState(
     val pending: List<PendingCommand> = emptyList(),
     val hideAmounts: Boolean = false,
     val phoneConnected: Boolean = false,
+    val paymentReaderEnabled: Boolean = false,
     val loading: Boolean = true,
     val message: String? = null,
 )
@@ -58,6 +59,8 @@ class WearRepository(private val context: Context) : DataClient.OnDataChangedLis
                 snapshot = snapshotRaw?.let(WearJson::parseSnapshot) ?: WearSnapshot.EMPTY,
                 pending = pendingRaw?.let(WearJson::parsePendingList) ?: emptyList(),
                 hideAmounts = preferences[HIDE_AMOUNTS_KEY] ?: false,
+                paymentReaderEnabled =
+                    WearPaymentReaderConfigStore.read(context).enabled,
                 message = ActualizacionesWear.mensajePendiente(context),
             )
             dataClient.addListener(this).await()
@@ -122,6 +125,8 @@ class WearRepository(private val context: Context) : DataClient.OnDataChangedLis
             val raw = data.toString(Charsets.UTF_8)
             when {
                 path == SNAPSHOT_PATH -> scope.launch { acceptSnapshot(raw) }
+                path == PAYMENT_READER_CONFIG_PATH ->
+                    scope.launch { acceptPaymentReaderConfig(raw) }
                 path.startsWith(RESULT_PREFIX) ->
                     scope.launch { acceptResult(raw, item.uri) }
             }
@@ -142,6 +147,14 @@ class WearRepository(private val context: Context) : DataClient.OnDataChangedLis
                     Log.e(TAG, "snapshot persistido sin contenido")
                 } else {
                     acceptSnapshot(data.toString(Charsets.UTF_8))
+                }
+            }
+            items.filter { it.uri.path == PAYMENT_READER_CONFIG_PATH }.forEach {
+                val data = it.data
+                if (data == null) {
+                    Log.e(TAG, "configuración de pagos persistida sin contenido")
+                } else {
+                    acceptPaymentReaderConfig(data.toString(Charsets.UTF_8))
                 }
             }
             items.filter { it.uri.path?.startsWith(RESULT_PREFIX) == true }.forEach {
@@ -168,6 +181,18 @@ class WearRepository(private val context: Context) : DataClient.OnDataChangedLis
         } catch (error: Exception) {
             Log.e(TAG, "snapshot Wear inválido", error)
             _state.value = _state.value.copy(message = "El móvil envió datos inválidos")
+        }
+    }
+
+    private fun acceptPaymentReaderConfig(raw: String) {
+        try {
+            val config = WearPaymentReaderConfigStore.accept(context, raw)
+            _state.value = _state.value.copy(paymentReaderEnabled = config.enabled)
+        } catch (error: Exception) {
+            Log.e(TAG, "configuración de pagos Wear inválida", error)
+            _state.value = _state.value.copy(
+                message = "El móvil envió ajustes de pagos inválidos",
+            )
         }
     }
 

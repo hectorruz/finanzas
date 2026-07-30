@@ -29,47 +29,12 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         val notification = sbn ?: return
         val pkg = notification.packageName ?: return
 
-        val prefs = getSharedPreferences(PREFS, MODE_PRIVATE)
-        val sources = prefs.getStringSet(KEY_SOURCES, DEFAULT_SOURCES) ?: DEFAULT_SOURCES
-        if (!sources.contains(pkg)) return
-
-        // Espejo de `AppSettings.paymentReaderEnabled` (vive en Isar: Kotlin no
-        // lo ve con la app cerrada). Ausente = nunca espejado, o sea una versión
-        // anterior recién actualizada que aún no se ha abierto: capturamos como
-        // siempre pero sin arrancar el engine, y se drenará al abrir. Lo fija
-        // Dart en cada arranque y en el toggle de ajustes (`setReaderEnabled`).
-        val enabled =
-            if (prefs.contains(KEY_ENABLED)) prefs.getBoolean(KEY_ENABLED, false) else null
-        if (enabled == false) return
-
         val extras = notification.notification?.extras ?: return
         val title = extras.getCharSequence("android.title")?.toString().orEmpty()
         val text = extras.getCharSequence("android.text")?.toString().orEmpty()
         val bigText = extras.getCharSequence("android.bigText")?.toString().orEmpty()
         val body = if (bigText.isNotEmpty()) bigText else text
-        if (title.isEmpty() && body.isEmpty()) return
-
-        val item = JSONObject().apply {
-            put("package", pkg)
-            put("title", title)
-            put("text", body)
-            put("postedAt", notification.postTime)
-        }
-
-        synchronized(LOCK) {
-            val pending = append(prefs.getString(KEY_BUFFER, "[]"), item, MAX)
-            val recent = append(prefs.getString(KEY_RECENT, "[]"), item, MAX_RECENT)
-            prefs.edit()
-                .putString(KEY_BUFFER, pending.toString())
-                .putString(KEY_RECENT, recent.toString())
-                .apply()
-            // Solo recuentos: nunca el contenido (importes, comercios).
-            Log.d(TAG, "capturada de $pkg (pendientes=${pending.length()}, lector=$enabled)")
-        }
-
-        // Lector confirmado activo: procesa el pago ya, aunque la app esté
-        // cerrada. El engine se apaga solo al terminar.
-        if (enabled == true) PaymentIngestEngine.trigger(applicationContext)
+        capture(applicationContext, pkg, title, body, notification.postTime)
     }
 
     companion object {
@@ -93,6 +58,83 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         const val MAX_RECENT = 50
         val DEFAULT_SOURCES: Set<String> = setOf("com.google.android.apps.walletnfcrel")
         private val LOCK = Any()
+
+        /**
+         * Añade una captura local o procedente de Wear al mismo buffer.
+         *
+         * Se vuelve a validar el paquete en el móvil aunque el reloj ya lo haya
+         * filtrado: una configuración Wear atrasada nunca debe saltarse las
+         * reglas actuales. Devuelve `false` únicamente si no se pudo persistir;
+         * los descartes definitivos cuentan como atendidos.
+         */
+        fun capture(
+            context: Context,
+            pkg: String,
+            title: String,
+            text: String,
+            postedAt: Long,
+        ): Boolean {
+            val app = context.applicationContext
+            val prefs = app.getSharedPreferences(PREFS, MODE_PRIVATE)
+            val sources = prefs.getStringSet(KEY_SOURCES, DEFAULT_SOURCES) ?: DEFAULT_SOURCES
+            if (!sources.contains(pkg)) return true
+
+            // Espejo de `AppSettings.paymentReaderEnabled` (vive en Isar: Kotlin no
+            // lo ve con la app cerrada). Ausente = versión recién actualizada:
+            // conserva la captura para drenarla al abrir, pero no arranca Dart.
+            val enabled =
+                if (prefs.contains(KEY_ENABLED)) prefs.getBoolean(KEY_ENABLED, false) else null
+            if (enabled == false || (title.isEmpty() && text.isEmpty())) return true
+
+            val item = JSONObject().apply {
+                put("package", pkg)
+                put("title", title)
+                put("text", text)
+                put("postedAt", postedAt)
+            }
+            val persisted = synchronized(LOCK) {
+                val pending = append(prefs.getString(KEY_BUFFER, "[]"), item, MAX)
+                val recent = append(prefs.getString(KEY_RECENT, "[]"), item, MAX_RECENT)
+                val ok = prefs.edit()
+                    .putString(KEY_BUFFER, pending.toString())
+                    .putString(KEY_RECENT, recent.toString())
+                    .commit()
+                if (!ok) {
+                    Log.e(TAG, "no se pudo persistir la captura de $pkg")
+                    return@synchronized false
+                }
+                // Solo recuentos: nunca el contenido (importes, comercios).
+                Log.d(
+                    TAG,
+                    "capturada de $pkg (pendientes=${pending.length()}, lector=$enabled)",
+                )
+                true
+            }
+            if (!persisted) return false
+            if (enabled == true) PaymentIngestEngine.trigger(app)
+            return true
+        }
+
+        /** Valida y bufferiza el JSON que mandó el lector del reloj. */
+        fun captureFromWear(context: Context, raw: String): Boolean {
+            return try {
+                val item = JSONObject(raw)
+                if (item.optInt("version", -1) != WearProtocol.VERSION) {
+                    throw IllegalArgumentException("versión de captura Wear incompatible")
+                }
+                val pkg = item.optString("package")
+                val title = item.optString("title")
+                val text = item.optString("text")
+                val postedAt = item.optLong("postedAt", 0L)
+                if (pkg.isBlank() || postedAt <= 0L) {
+                    throw IllegalArgumentException("captura Wear incompleta")
+                }
+                capture(context, pkg, title, text, postedAt)
+            } catch (error: Exception) {
+                Log.e(TAG, "captura Wear inválida", error)
+                true
+            }
+        }
 
         /** Añade [item] al JSON [raw] recortando por la cola a [max] elementos. */
         private fun append(raw: String?, item: JSONObject, max: Int): JSONArray {
@@ -149,6 +191,10 @@ class PaymentNotificationListenerService : NotificationListenerService() {
                 }
                 editor.apply()
             }
+            // `syncPaymentReaderToNative` escribe los paquetes antes del gate:
+            // una única publicación aquí evita que dos DataItem sobre la misma
+            // ruta puedan completarse fuera de orden y dejar datos antiguos.
+            WearPaymentConfigPublisher.publish(context)
         }
 
         /** ¿Queda algo sin drenar? Resuelve la carrera drenado/apagado del engine. */
