@@ -703,11 +703,14 @@ para tests contra un `HttpServer` local (como `lan_sync_test.dart`).
 
 **OAuth de Google (una vez, en Google Cloud Console):** habilitar Drive API →
 pantalla de consentimiento **Externo** y **PUBLICAR** (en *Testing* el refresh
-token caduca a los 7 días) → credencial **OAuth tipo Android** con paquete
-`com.example.finanzas` y el **SHA-1 de release *y* de debug** (o Drive falla solo
-en un tipo de build). Solo `drive.file`. No hace falta `google-services.json` ni
-client secret. Las APK de CI van con clave de debug de CI → otro SHA-1 → Drive no
-funciona ahí (Nextcloud sí).
+token caduca a los 7 días) → una credencial **OAuth tipo Web**, cuyo Client ID
+público se versiona como `kGoogleDriveServerClientId` y se pasa a
+`GoogleSignIn.initialize(serverClientId: ...)`, más una credencial **OAuth tipo
+Android por cada firma** con paquete `com.example.finanzas`: una para el SHA-1
+de release y otra para el de debug (si falta una, Drive falla solo en ese tipo de
+build). Solo `drive.file`. No hace falta `google-services.json` ni client secret.
+Las releases de CI restauran el keystore estable y por tanto usan el mismo SHA-1
+de release.
 
 ### Cuentas: depósitos a plazo y Letras del Tesoro
 

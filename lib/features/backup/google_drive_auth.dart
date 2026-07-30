@@ -18,6 +18,15 @@ import 'cloud_backup_provider.dart';
 /// seguridad de Google. NO pedir `drive` ni `drive.readonly` (son *restricted*).
 const kDriveScopes = <String>['https://www.googleapis.com/auth/drive.file'];
 
+/// Cliente OAuth de tipo Web compartido por los builds Android de debug y
+/// release. Google lo llama `serverClientId` aunque la app no tenga backend.
+///
+/// No es un secreto: identifica públicamente a la aplicación y queda incluido
+/// en el APK. Los clientes OAuth de tipo Android, ligados al paquete y al SHA-1
+/// de cada firma, se configuran por separado en Google Cloud Console.
+const kGoogleDriveServerClientId =
+    '1019968797662-9a4muv00tkpek11a5gcptjggqcd0mdl9.apps.googleusercontent.com';
+
 class GoogleDriveAuth {
   GoogleDriveAuth._();
   static final GoogleDriveAuth instance = GoogleDriveAuth._();
@@ -28,7 +37,9 @@ class GoogleDriveAuth {
   Future<void> _ensureInitialized() async {
     if (_initialized) return;
     // `initialize()` debe llamarse una sola vez por instancia.
-    await GoogleSignIn.instance.initialize();
+    await GoogleSignIn.instance.initialize(
+      serverClientId: kGoogleDriveServerClientId,
+    );
     _initialized = true;
   }
 
@@ -73,10 +84,12 @@ class GoogleDriveAuth {
     await _ensureInitialized();
     try {
       var account = _current;
-      account ??= await GoogleSignIn.instance.attemptLightweightAuthentication();
+      account ??=
+          await GoogleSignIn.instance.attemptLightweightAuthentication();
       if (account == null) {
         if (!interactive) return null;
-        account = await GoogleSignIn.instance.authenticate(scopeHint: kDriveScopes);
+        account =
+            await GoogleSignIn.instance.authenticate(scopeHint: kDriveScopes);
       }
       _current = account;
       return account.authorizationClient
