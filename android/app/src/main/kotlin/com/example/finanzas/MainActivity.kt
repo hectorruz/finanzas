@@ -73,7 +73,7 @@ class MainActivity : FlutterFragmentActivity() {
                     ).also { abrirActualizacionesPendiente = false }
                     "checkNow" -> GestorActualizaciones.comprobar(
                         this,
-                        manual = true,
+                        forzar = true,
                     ) { estado -> runOnUiThread { result.success(estado) } }
                     "installPending" ->
                         result.success(GestorActualizaciones.abrirPendiente(this))
@@ -83,7 +83,14 @@ class MainActivity : FlutterFragmentActivity() {
 
         ProgramadorActualizaciones.programar(this)
         GestorActualizaciones.limpiarTrasInstalar(this)
-        GestorActualizaciones.comprobar(this, manual = false)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Complementa el trabajo diario del sistema: si Android lo retrasó por
+        // ahorro de batería, volver a la app consulta en cuanto vence la
+        // cadencia sin repetir peticiones durante el mismo día.
+        GestorActualizaciones.comprobar(this, forzar = false)
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -57,6 +57,27 @@ class VersionSemanticaTest {
     }
 
     @Test
+    fun `un trabajo programado consulta aunque android lo adelante`() {
+        val hour = 60L * 60 * 1000
+        assertTrue(
+            CadenciaActualizaciones.debeComprobar(
+                forzar = true,
+                nowMs = 24 * hour,
+                ultimaMs = hour,
+                fase = "actualizada",
+            ),
+        )
+        assertTrue(
+            !CadenciaActualizaciones.debeComprobar(
+                forzar = false,
+                nowMs = 24 * hour,
+                ultimaMs = hour,
+                fase = "actualizada",
+            ),
+        )
+    }
+
+    @Test
     fun `deduplica una versión pendiente y reintenta después de un error`() {
         val version = VersionSemantica(1, 0, 1)
         assertTrue(

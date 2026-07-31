@@ -22,11 +22,11 @@ object GestorActualizaciones {
 
     fun comprobar(
         context: Context,
-        manual: Boolean,
+        forzar: Boolean,
         terminado: ((Map<String, Any?>) -> Unit)? = null,
     ) {
         val app = context.applicationContext
-        if (!manual && !tocaComprobar(app)) {
+        if (!debeComprobar(app, forzar)) {
             terminado?.invoke(estado(app))
             return
         }
@@ -105,11 +105,12 @@ object GestorActualizaciones {
         }
     }
 
-    private fun tocaComprobar(context: Context): Boolean {
+    private fun debeComprobar(context: Context, forzar: Boolean): Boolean {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val last = prefs.getLong("ultima_comprobacion", 0)
         val fase = prefs.getString("fase", "actualizada")
-        return CadenciaActualizaciones.toca(
+        return CadenciaActualizaciones.debeComprobar(
+            forzar,
             System.currentTimeMillis(),
             last,
             fase,

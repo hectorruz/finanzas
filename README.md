@@ -31,7 +31,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Copias de seguridad** | Export/import JSON manual y copias automáticas a **Nextcloud** (WebDAV) o **Google Drive**, con frecuencia, retención y aviso de fallo. |
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
 | **Alta rápida** | Tile de Ajustes rápidos que abre un popup translúcido para apuntar un gasto sin abrir la app ni pasar el bloqueo. |
-| **Actualizaciones** | Comprueba GitHub Releases incluso con la app cerrada, descarga por Wi-Fi los APK firmados del móvil y Wear OS y avisa para confirmar su instalación. |
+| **Actualizaciones** | Comprueba GitHub Releases cada día incluso con la app cerrada, avisa cuando hay una versión disponible y descarga por Wi-Fi los APK firmados del móvil y Wear OS para confirmar su instalación. |
 | **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, captura de pagos hechos con el reloj usando las reglas del móvil, edición, borrado, cola sin conexión y privacidad propia. |
 
 ---

@@ -253,8 +253,12 @@ estado por `com.example.finanzas/updates` para mostrar la versión real, buscar 
 abrir un APK ya verificado.
 
 En móvil, `JobScheduler` hace una comprobación inexacta cada 24 h incluso sin interfaz
-(tras `force-stop`, Android no reanuda jobs hasta abrir la app). Los fallos reintentan
-tras 6 h. `DownloadManager` recibe ambos APK con restricción Wi-Fi y conserva la descarga
+y la reanudación de la app cubre oportunistamente cualquier retraso del sistema. El job
+programado consulta siempre: no vuelve a aplicar la cadencia porque Android puede
+adelantarlo unos minutos y eso haría que se saltase un día. Tras `force-stop`, Android no
+reanuda jobs hasta abrir la app. Los fallos reintentan tras 6 h. Cuando encuentra una
+versión posterior avisa inmediatamente. `DownloadManager` recibe ambos APK con
+restricción Wi-Fi y conserva la descarga
 entre procesos/reinicios. Solo se aceptan assets exactos
 `finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk` con digest de GitHub, paquete
 `com.example.finanzas`, versión superior y el certificado instalado. Notificaciones:
