@@ -290,8 +290,7 @@ Future<File> buildReportExcel(ReportData data) async {
       w.header([firstColHead, 'Importe', if (o.showPercentages) '%']);
       final first = w.row;
       for (final e in items) {
-        w.labelAmount(e.label, e.cents,
-            total: total, pct: o.showPercentages);
+        w.labelAmount(e.label, e.cents, total: total, pct: o.showPercentages);
       }
       w.totalRow('Total', 2, first, w.row - 1);
       w.blank();
@@ -310,8 +309,8 @@ Future<File> buildReportExcel(ReportData data) async {
           'Cuenta');
     }
     if (o.topConcepts && data.topConcepts.isNotEmpty) {
-      amountTable('Dónde más gastas', data.topConcepts, data.totalExpense,
-          'Categoría');
+      amountTable(
+          'Dónde más gastas', data.topConcepts, data.totalExpense, 'Categoría');
     }
     if (o.accountUsage && data.accountUsage.isNotEmpty) {
       w.title('Cuenta más usada');
@@ -387,12 +386,11 @@ Future<File> buildReportExcel(ReportData data) async {
     ]);
     final first = w.row;
     for (final t in data.movements) {
-      s.getRangeByIndex(w.row, 1).setText(df.format(t.date));
+      s.getRangeByIndex(w.row, 1).setText(df.format(t.effectiveDate));
       s.getRangeByIndex(w.row, 2).setText(_typeLabel(t.type));
       s.getRangeByIndex(w.row, 3).setText(t.concept);
-      s.getRangeByIndex(w.row, 4).setText(t.categoryId == null
-          ? ''
-          : (data.categoryNames[t.categoryId] ?? ''));
+      s.getRangeByIndex(w.row, 4).setText(
+          t.categoryId == null ? '' : (data.categoryNames[t.categoryId] ?? ''));
       s.getRangeByIndex(w.row, 5).setText(data.accountNames[t.accountId] ?? '');
       w._money(6, t.signedCents);
       w.row++;
@@ -424,8 +422,7 @@ Future<File> buildReportExcel(ReportData data) async {
   return file;
 }
 
-void _totalFormula(
-    Worksheet s, int row, int col, int firstRow, int lastRow) {
+void _totalFormula(Worksheet s, int row, int col, int firstRow, int lastRow) {
   final letter = _colLetter(col);
   final r = s.getRangeByIndex(row, col)
     ..setFormula('=SUM($letter$firstRow:$letter$lastRow)');

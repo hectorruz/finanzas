@@ -155,9 +155,15 @@ class _MovementDetailView extends ConsumerWidget {
           ),
         DetailRow(
           icon: Icons.calendar_today_outlined,
-          label: 'Fecha',
+          label: txn.chargeDate == null ? 'Fecha' : 'Fecha del gasto',
           value: DateFormat('d MMM yyyy', 'es').format(txn.date),
         ),
+        if (txn.chargeDate != null)
+          DetailRow(
+            icon: Icons.event_available_outlined,
+            label: 'Fecha de cobro',
+            value: DateFormat('d MMM yyyy', 'es').format(txn.chargeDate!),
+          ),
         if (txn.note.isNotEmpty)
           DetailRow(
             icon: Icons.sticky_note_2_outlined,

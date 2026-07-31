@@ -2,7 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
+import '../../core/planning/charge_date_planner.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../models/account.dart';
+import '../models/enums.dart';
 import '../models/recurring_rule.dart';
 import '../models/transaction.dart';
 
@@ -46,6 +49,10 @@ class RecurringRepository {
         .deletedAtIsNull()
         .activeEqualTo(true)
         .findAll();
+    final accounts = {
+      for (final account in await _isar.accounts.where().findAll())
+        account.id: account,
+    };
 
     await _isar.writeTxn(() async {
       for (final rule in rules) {
@@ -63,6 +70,14 @@ class RecurringRepository {
             ..accountId = rule.accountId
             ..categoryId = rule.categoryId
             ..recurringRuleId = rule.id;
+          final account = accounts[rule.accountId];
+          txn.chargeDate = plannedChargeDate(
+            type: txn.type,
+            expenseDate: txn.date,
+            accountType: account?.type ?? AccountType.bank,
+            chargeExpensesNextBusinessDay:
+                account?.chargeExpensesNextBusinessDay ?? false,
+          );
           // Movimiento auto-creado: sellar como el resto para que entre en sync.
           stampForSave(txn, now: today);
           await _isar.transactions.put(txn);

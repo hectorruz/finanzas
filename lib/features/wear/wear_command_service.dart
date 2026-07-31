@@ -256,6 +256,7 @@ class WearCommandService {
       'amountCents': transaction.amountCents,
       'concept': transaction.concept,
       'date': transaction.date.toUtc().toIso8601String(),
+      'chargeDate': transaction.chargeDate?.toUtc().toIso8601String(),
       'note': transaction.note,
       'accountUuid': account?.uuid ?? '',
       'accountName': account?.name ?? 'Cuenta no disponible',

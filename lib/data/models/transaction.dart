@@ -37,6 +37,12 @@ class TransactionModel implements Syncable {
   @Index()
   DateTime date = DateTime.now();
 
+  /// Día en que el gasto afecta realmente a la cuenta. `null` significa que la
+  /// fecha efectiva es [date]. Solo se rellena para gastos cuyo aplazamiento
+  /// estaba activo al crearlos o al cambiar su fecha/cuenta/tipo.
+  @Index()
+  DateTime? chargeDate;
+
   String note = '';
 
   @Index()
@@ -63,4 +69,8 @@ class TransactionModel implements Syncable {
   @ignore
   int get signedCents =>
       type == TransactionType.income ? amountCents : -amountCents;
+
+  /// Fecha usada por saldos, filtros, estadísticas e informes.
+  @ignore
+  DateTime get effectiveDate => chargeDate ?? date;
 }

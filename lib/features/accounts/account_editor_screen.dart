@@ -41,6 +41,7 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
   String _iconName = 'account_balance';
   int _colorValue = 0xFF1976D2;
   bool _includeInTotal = true;
+  bool _chargeExpensesNextBusinessDay = false;
   bool _loading = true;
   Account? _existing;
 
@@ -78,10 +79,12 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
         _iconName = acc.iconName;
         _colorValue = acc.colorValue;
         _includeInTotal = acc.includeInTotal;
+        _chargeExpensesNextBusinessDay = acc.chargeExpensesNextBusinessDay;
         _noteController.text = acc.note;
         _depositRateBps = acc.depositRateBps;
-        _rateController.text =
-            acc.depositRateBps == null ? '' : formatRateBps(acc.depositRateBps).replaceAll(' %', '');
+        _rateController.text = acc.depositRateBps == null
+            ? ''
+            : formatRateBps(acc.depositRateBps).replaceAll(' %', '');
         _depositStartDate = acc.depositStartDate;
         _depositEndDate = acc.depositEndDate;
         _depositPayout = acc.depositPayout;
@@ -114,8 +117,7 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
 
   Future<void> _pickDate({required bool isStart}) async {
     final now = DateTime.now();
-    final initial =
-        (isStart ? _depositStartDate : _depositEndDate) ?? now;
+    final initial = (isStart ? _depositStartDate : _depositEndDate) ?? now;
     final picked = await showDatePicker(
       context: context,
       initialDate: initial,
@@ -142,14 +144,16 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
       ..iconName = _iconName
       ..colorValue = _colorValue
       ..includeInTotal = _includeInTotal
+      ..chargeExpensesNextBusinessDay =
+          _type == AccountType.bank && _chargeExpensesNextBusinessDay
       ..note = _noteController.text.trim()
       ..parentId = _existing?.parentId ?? widget.parentId
       // El banco elegido a mano se guarda para depósitos/letras (también si es
       // subcuenta: no tiene por qué ser el padre). En el resto de tipos se limpia.
-      ..bankAccountId = (_type == AccountType.deposit ||
-              _type == AccountType.treasuryBill)
-          ? _bankAccountId
-          : null;
+      ..bankAccountId =
+          (_type == AccountType.deposit || _type == AccountType.treasuryBill)
+              ? _bankAccountId
+              : null;
     if (_type == AccountType.deposit) {
       _parseRate(_rateController.text);
       acc
@@ -246,7 +250,8 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
       const SizedBox(height: 8),
       DropdownButtonFormField<DepositPayout>(
         value: _depositPayout,
-        decoration: const InputDecoration(labelText: 'Liquidación de intereses'),
+        decoration:
+            const InputDecoration(labelText: 'Liquidación de intereses'),
         items: [
           for (final p in DepositPayout.values)
             DropdownMenuItem(value: p, child: Text(p.label)),
@@ -325,8 +330,7 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
                 'retención en origen (rendimiento bruto)'),
             trailing: Text(
               Money(gain).format(),
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
           ),
         ),
@@ -381,9 +385,8 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
         ? 'Su cuenta padre${parent == null ? '' : ' (${parent.name})'}'
         : 'Ninguno';
     return DropdownButtonFormField<int?>(
-      value: candidates.any((a) => a.id == _bankAccountId)
-          ? _bankAccountId
-          : null,
+      value:
+          candidates.any((a) => a.id == _bankAccountId) ? _bankAccountId : null,
       decoration: const InputDecoration(
         labelText: 'Banco donde está suscrito',
         prefixIcon: Icon(Icons.account_balance_outlined),
@@ -399,7 +402,8 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final accounts = ref.watch(accountsProvider).valueOrNull ?? const <Account>[];
+    final accounts =
+        ref.watch(accountsProvider).valueOrNull ?? const <Account>[];
     final isDepositOrBill =
         _type == AccountType.deposit || _type == AccountType.treasuryBill;
     return Scaffold(
@@ -470,6 +474,19 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
                   ],
                   if (_type == AccountType.deposit) ..._depositFields(),
                   if (_type == AccountType.treasuryBill) ..._treasuryFields(),
+                  if (_type == AccountType.bank) ...[
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      value: _chargeExpensesNextBusinessDay,
+                      title: const Text('Cobrar gastos el siguiente día hábil'),
+                      subtitle: const Text(
+                        'Los gastos nuevos guardarán la fecha del gasto y la de cobro',
+                      ),
+                      onChanged: (v) =>
+                          setState(() => _chargeExpensesNextBusinessDay = v),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   IconColorPicker(
                     iconName: _iconName,

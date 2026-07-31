@@ -123,9 +123,12 @@ class PaymentIngestService {
 
     // Evita el doble apunte (p. ej. si ya lo creó una recurrente o a mano).
     final day = DateTime(p.date.year, p.date.month, p.date.day);
-    final candidates = await TransactionRepository(_isar).query(TransactionFilter(
-      from: day.subtract(const Duration(days: 1)),
-      to: p.date.add(const Duration(days: 2)),
+    final candidates =
+        await TransactionRepository(_isar).query(TransactionFilter(
+      // La consulta filtra por fecha efectiva; ampliar el margen permite
+      // recuperar gastos cuya fecha de cobro quedó tras un fin de semana.
+      from: day.subtract(const Duration(days: 7)),
+      to: p.date.add(const Duration(days: 7)),
     ));
     final dup = findPossibleDuplicate(candidates,
         cents: p.cents, date: p.date, merchant: merchant);

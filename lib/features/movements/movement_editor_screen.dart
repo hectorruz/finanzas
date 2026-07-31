@@ -3,7 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/models/enums.dart';
+import '../../data/models/account.dart';
 import '../../data/models/transaction.dart';
+import '../../core/planning/charge_date_planner.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/transaction_repository.dart';
@@ -94,8 +96,7 @@ class _MovementEditorScreenState extends ConsumerState<MovementEditorScreen> {
       ..date = _date
       ..accountId = _accountId!
       ..toAccountId = _type == TransactionType.transfer ? _toAccountId : null
-      ..categoryId =
-          _type == TransactionType.transfer ? null : _categoryId;
+      ..categoryId = _type == TransactionType.transfer ? null : _categoryId;
 
     await ref.read(transactionRepositoryProvider).save(txn);
     if (mounted) Navigator.of(context).pop();
@@ -108,8 +109,25 @@ class _MovementEditorScreenState extends ConsumerState<MovementEditorScreen> {
   }
 
   void _toast(String msg) {
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(msg)));
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  DateTime? _previewChargeDate(List<Account> accounts) {
+    final existing = _existing;
+    if (existing != null &&
+        existing.type == _type &&
+        existing.accountId == _accountId &&
+        existing.date.millisecondsSinceEpoch == _date.millisecondsSinceEpoch) {
+      return existing.chargeDate;
+    }
+    final account = accounts.where((a) => a.id == _accountId).firstOrNull;
+    if (account == null) return null;
+    return plannedChargeDate(
+      type: _type,
+      expenseDate: _date,
+      accountType: account.type,
+      chargeExpensesNextBusinessDay: account.chargeExpensesNextBusinessDay,
+    );
   }
 
   @override
@@ -122,10 +140,12 @@ class _MovementEditorScreenState extends ConsumerState<MovementEditorScreen> {
                 ? CategoryKind.income
                 : CategoryKind.expense))
         .toList();
+    final previewChargeDate = _previewChargeDate(accounts);
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_existing == null ? 'Nuevo movimiento' : 'Editar movimiento'),
+        title:
+            Text(_existing == null ? 'Nuevo movimiento' : 'Editar movimiento'),
         actions: [
           if (_existing != null)
             IconButton(
@@ -166,6 +186,18 @@ class _MovementEditorScreenState extends ConsumerState<MovementEditorScreen> {
                       _categoryId = null;
                     }),
                   ),
+                  if (previewChargeDate != null) ...[
+                    const SizedBox(height: 8),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.event_available_outlined),
+                      title: const Text('Fecha de cobro'),
+                      subtitle: const Text(
+                          'Este gasto se imputará por su fecha de cobro'),
+                      trailing: Text(DateFormat('d MMM yyyy', 'es')
+                          .format(previewChargeDate)),
+                    ),
+                  ],
                   const SizedBox(height: 16),
                   AmountField(
                     initialCents: _cents,
@@ -224,8 +256,8 @@ class _MovementEditorScreenState extends ConsumerState<MovementEditorScreen> {
                     ),
                     leading: const Icon(Icons.calendar_today),
                     title: const Text('Fecha'),
-                    trailing: Text(
-                        DateFormat('d MMM yyyy', 'es').format(_date)),
+                    trailing:
+                        Text(DateFormat('d MMM yyyy', 'es').format(_date)),
                     onTap: _pickDate,
                   ),
                   const SizedBox(height: 16),

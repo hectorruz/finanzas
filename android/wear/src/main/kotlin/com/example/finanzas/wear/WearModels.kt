@@ -65,6 +65,7 @@ data class WearMovement(
     val amountCents: Long,
     val concept: String,
     val date: Instant,
+    val chargeDate: Instant? = null,
     val note: String,
     val accountUuid: String,
     val accountName: String,
@@ -334,6 +335,7 @@ object WearJson {
         amountCents = value.getLong("amountCents"),
         concept = value.optString("concept"),
         date = Instant.parse(value.getString("date")),
+        chargeDate = value.optNullableString("chargeDate")?.let(Instant::parse),
         note = value.optString("note"),
         accountUuid = value.optString("accountUuid"),
         accountName = value.optString("accountName", "Cuenta no disponible"),
@@ -405,9 +407,13 @@ fun WearMovement.displayTitle(): String = concept.ifBlank {
     }
 }
 
-fun WearMovement.displayDate(): String = date
-    .atZone(ZoneId.systemDefault())
-    .format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es-ES")))
+private fun Instant.shortSpanishDate(): String =
+    atZone(ZoneId.systemDefault())
+        .format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es-ES")))
+
+fun WearMovement.displayDate(): String = chargeDate?.let {
+    "Gasto ${date.shortSpanishDate()} · Cobro ${it.shortSpanishDate()}"
+} ?: date.shortSpanishDate()
 
 private inline fun <T> JSONArray.mapObjects(block: (JSONObject) -> T): List<T> =
     buildList {

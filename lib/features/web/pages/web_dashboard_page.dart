@@ -30,7 +30,8 @@ class WebDashboardPage extends ConsumerWidget {
     final accountsById = ref.watch(webAccountsByIdProvider);
     final goals = ref.watch(webGoalsProvider).valueOrNull ?? const [];
     final recurring = ref.watch(webRecurringProvider).valueOrNull ?? const [];
-    final settings = ref.watch(webSettingsProvider).valueOrNull ?? SettingsDto();
+    final settings =
+        ref.watch(webSettingsProvider).valueOrNull ?? SettingsDto();
     final hide = ref.watch(webHideAmountsProvider);
 
     final rawKeys = settings.webDashboardCards.isEmpty
@@ -66,20 +67,23 @@ class WebDashboardPage extends ConsumerWidget {
           final prevStart = DateTime(now.year, now.month - 1);
           var income = 0, expense = 0, prevExpense = 0;
           for (final t in txns) {
-            if (!t.date.isBefore(monthStart)) {
+            if (!t.effectiveDate.isBefore(monthStart)) {
               if (t.type == TransactionType.income) income += t.amountCents;
               if (t.type == TransactionType.expense) expense += t.amountCents;
-            } else if (!t.date.isBefore(prevStart)) {
-              if (t.type == TransactionType.expense) prevExpense += t.amountCents;
+            } else if (!t.effectiveDate.isBefore(prevStart)) {
+              if (t.type == TransactionType.expense) {
+                prevExpense += t.amountCents;
+              }
             }
           }
           final expenseChange = monthOverMonthChange(expense, prevExpense);
           final buckets = monthlyTotals(txns, months: 6, now: now);
           final breakdown = categoryBreakdown(txns, categories,
               type: TransactionType.expense, from: monthStart);
-          final evolution =
-              balanceEvolution(txns, currentTotalCents: total, days: 90, now: now);
-          final recent = [...txns]..sort((a, b) => b.date.compareTo(a.date));
+          final evolution = balanceEvolution(txns,
+              currentTotalCents: total, days: 90, now: now);
+          final recent = [...txns]
+            ..sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
           final upcoming = upcomingTimeline(recurring,
               from: now, to: now.add(const Duration(days: 30)));
           final savingsRate = income == 0 ? null : (income - expense) / income;
@@ -132,9 +136,8 @@ class WebDashboardPage extends ConsumerWidget {
                   return WebKpiCard(
                     label: 'Tasa de ahorro',
                     icon: Icons.percent,
-                    valueColor: (savingsRate ?? 0) >= 0
-                        ? Colors.green
-                        : scheme.error,
+                    valueColor:
+                        (savingsRate ?? 0) >= 0 ? Colors.green : scheme.error,
                     value: Text(savingsRate == null
                         ? '—'
                         : '${(savingsRate * 100).round()}%'),
@@ -317,11 +320,13 @@ class _RecentCard extends StatelessWidget {
       contentPadding: EdgeInsets.zero,
       leading: WebColorDot(
         colorValue: cat?.colorValue ?? 0xFF9E9E9E,
-        icon: isTransfer ? Icons.swap_horiz : webIconFor(cat?.iconName ?? 'category'),
+        icon: isTransfer
+            ? Icons.swap_horiz
+            : webIconFor(cat?.iconName ?? 'category'),
       ),
       title: Text(t.concept.isEmpty ? (cat?.name ?? 'Movimiento') : t.concept),
       subtitle: Text(
-        '${DateFormat('dd/MM/yyyy').format(t.date)} · '
+        '${DateFormat('dd/MM/yyyy').format(t.effectiveDate)} · '
         '${accounts[t.accountId]?.name ?? '—'}',
       ),
       trailing: WebMoneyText(
@@ -366,8 +371,8 @@ class _TopCategoriesCard extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                            child: Text(s.label,
-                                overflow: TextOverflow.ellipsis)),
+                            child:
+                                Text(s.label, overflow: TextOverflow.ellipsis)),
                         const SizedBox(width: 8),
                         WebMoneyText(s.totalCents,
                             style:
@@ -381,8 +386,9 @@ class _TopCategoriesCard extends StatelessWidget {
                         value: maxCents == 0 ? 0 : s.totalCents / maxCents,
                         minHeight: 6,
                         color: Color(s.colorValue),
-                        backgroundColor:
-                            Theme.of(context).colorScheme.surfaceContainerHighest,
+                        backgroundColor: Theme.of(context)
+                            .colorScheme
+                            .surfaceContainerHighest,
                       ),
                     ),
                   ],
@@ -430,8 +436,8 @@ class _UpcomingRecurringCard extends StatelessWidget {
                       ? Icons.south_west
                       : Icons.north_east,
                 ),
-                title: Text(
-                    o.rule.concept.isEmpty ? o.rule.name : o.rule.concept),
+                title:
+                    Text(o.rule.concept.isEmpty ? o.rule.name : o.rule.concept),
                 subtitle: Text('${DateFormat('dd/MM/yyyy').format(o.date)} · '
                     '${accounts[o.rule.accountId]?.name ?? '—'}'),
                 trailing: WebMoneyText(

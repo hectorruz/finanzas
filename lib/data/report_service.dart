@@ -91,8 +91,7 @@ class ReportData {
   int get net => totalIncome - totalExpense;
 
   /// Porcentaje de ahorro sobre los ingresos (0..100); 0 si no hay ingresos.
-  double get savingsRate =>
-      totalIncome <= 0 ? 0 : (net / totalIncome) * 100;
+  double get savingsRate => totalIncome <= 0 ? 0 : (net / totalIncome) * 100;
 
   /// Saldo **actual** de cada cuenta (todo el histórico).
   final List<LabeledAmount> accountBalances;
@@ -239,7 +238,8 @@ class ReportService {
         incomeByAcc.update(t.accountId, (v) => v + t.amountCents,
             ifAbsent: () => t.amountCents);
         if (maxIncome == null || t.amountCents > maxIncome.cents) {
-          maxIncome = (concept: t.concept, cents: t.amountCents, date: t.date);
+          maxIncome =
+              (concept: t.concept, cents: t.amountCents, date: t.effectiveDate);
         }
       } else if (t.type == TransactionType.expense) {
         expense += t.amountCents;
@@ -248,11 +248,14 @@ class ReportService {
         expenseByAcc.update(t.accountId, (v) => v + t.amountCents,
             ifAbsent: () => t.amountCents);
         final key = t.concept.trim().toLowerCase();
-        final display = t.concept.trim().isEmpty ? 'Sin concepto' : t.concept.trim();
-        conceptAcc.update(key, (v) => (display: v.display, cents: v.cents + t.amountCents),
+        final display =
+            t.concept.trim().isEmpty ? 'Sin concepto' : t.concept.trim();
+        conceptAcc.update(
+            key, (v) => (display: v.display, cents: v.cents + t.amountCents),
             ifAbsent: () => (display: display, cents: t.amountCents));
         if (maxExpense == null || t.amountCents > maxExpense.cents) {
-          maxExpense = (concept: t.concept, cents: t.amountCents, date: t.date);
+          maxExpense =
+              (concept: t.concept, cents: t.amountCents, date: t.effectiveDate);
         }
       }
     }
@@ -265,22 +268,25 @@ class ReportService {
           .add((label: a.name, cents: await accountRepo.balanceCents(a.id)));
     }
 
-    String catLabel(int? id) => id == null
-        ? 'Sin categoría'
-        : (categoryNames[id] ?? 'Categoría #$id');
+    String catLabel(int? id) =>
+        id == null ? 'Sin categoría' : (categoryNames[id] ?? 'Categoría #$id');
     String accLabel(int id) => accountNames[id] ?? 'Cuenta #$id';
 
     final categoryExpenses = _sortedLabeled(
-        expenseByCat.entries.map((e) => (label: catLabel(e.key), cents: e.value)),
+        expenseByCat.entries
+            .map((e) => (label: catLabel(e.key), cents: e.value)),
         o.amountSort);
     final categoryIncomes = _sortedLabeled(
-        incomeByCat.entries.map((e) => (label: catLabel(e.key), cents: e.value)),
+        incomeByCat.entries
+            .map((e) => (label: catLabel(e.key), cents: e.value)),
         o.amountSort);
     final expenseByAccount = _sortedLabeled(
-        expenseByAcc.entries.map((e) => (label: accLabel(e.key), cents: e.value)),
+        expenseByAcc.entries
+            .map((e) => (label: accLabel(e.key), cents: e.value)),
         o.amountSort);
     final incomeByAccount = _sortedLabeled(
-        incomeByAcc.entries.map((e) => (label: accLabel(e.key), cents: e.value)),
+        incomeByAcc.entries
+            .map((e) => (label: accLabel(e.key), cents: e.value)),
         o.amountSort);
     // Top conceptos: siempre los 15 de mayor gasto, luego se ordenan para mostrar.
     final topConcepts = (conceptAcc.values
@@ -308,7 +314,8 @@ class ReportService {
     // Comparativa con el periodo anterior equivalente. Se calcula también si
     // solo se pidió como tarjeta de la portada (independiente de la sección
     // "Comparativa"), para que la portada sea autosuficiente.
-    final wantsComparison = o.comparison || o.coverCards.contains('blockComparison');
+    final wantsComparison =
+        o.comparison || o.coverCards.contains('blockComparison');
     ReportComparison? comparison;
     if (wantsComparison) {
       final span = o.to.difference(o.from);
@@ -365,11 +372,9 @@ class ReportService {
   /// ordenados según [ReportOptions.movementSort].
   Future<List<TransactionModel>> _query(
       DateTime from, DateTime to, ReportOptions o) async {
-    final txns = (await _isar.transactions
-            .filter()
-            .deletedAtIsNull()
-            .dateBetween(from, to)
-            .findAll())
+    final txns = (await _isar.transactions.filter().deletedAtIsNull().findAll())
+        .where((t) =>
+            !t.effectiveDate.isBefore(from) && !t.effectiveDate.isAfter(to))
         .where((t) => o.flow.includes(t.type))
         .where((t) =>
             o.accountIds.isEmpty ||
@@ -386,9 +391,9 @@ class ReportService {
   void _sortMovements(List<TransactionModel> txns, MovementSort sort) {
     switch (sort) {
       case MovementSort.dateAsc:
-        txns.sort((a, b) => a.date.compareTo(b.date));
+        txns.sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
       case MovementSort.dateDesc:
-        txns.sort((a, b) => b.date.compareTo(a.date));
+        txns.sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
       case MovementSort.amountAsc:
         txns.sort((a, b) => a.amountCents.compareTo(b.amountCents));
       case MovementSort.amountDesc:
@@ -412,7 +417,7 @@ class ReportService {
     final buckets = <DateTime, EvolutionRow>{};
     for (final t in txns) {
       if (t.type == TransactionType.transfer) continue;
-      final start = _bucketStart(t.date, g);
+      final start = _bucketStart(t.effectiveDate, g);
       final row = buckets.putIfAbsent(
           start, () => EvolutionRow(start, _bucketLabel(start, g)));
       if (t.type == TransactionType.income) row.income += t.amountCents;

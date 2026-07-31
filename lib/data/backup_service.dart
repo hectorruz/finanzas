@@ -23,19 +23,18 @@ class BackupService {
   BackupService(this._isar);
   final Isar _isar;
 
-  /// v2 añade los campos de sincronización (uuid/updatedAt/deletedAt) a cada
-  /// entidad. Los backups v1 (sin esos campos) se importan sin problema: el
-  /// mapa `_withSync` genera un uuid y usa defaults tolerantes.
-  static const int _version = 2;
+  /// v2 añade los campos de sincronización (uuid/updatedAt/deletedAt) y v3 el
+  /// ajuste/fecha de cobro aplazado. Los backups anteriores se importan con
+  /// defaults tolerantes: `_withSync` genera uuid y los cobros quedan nulos.
+  static const int _version = 3;
 
   /// Serializa toda la base de datos a un JSON legible.
   Future<String> exportJson() async {
     final data = <String, dynamic>{
       'version': _version,
       'exportedAt': DateTime.now().toIso8601String(),
-      'accounts': (await _isar.accounts.where().findAll())
-          .map(_accountToMap)
-          .toList(),
+      'accounts':
+          (await _isar.accounts.where().findAll()).map(_accountToMap).toList(),
       'categories': (await _isar.categories.where().findAll())
           .map(_categoryToMap)
           .toList(),
@@ -45,11 +44,9 @@ class BackupService {
       'recurringRules': (await _isar.recurringRules.where().findAll())
           .map(_recurringToMap)
           .toList(),
-      'receipts': (await _isar.receipts.where().findAll())
-          .map(_receiptToMap)
-          .toList(),
-      'goals':
-          (await _isar.goals.where().findAll()).map(_goalToMap).toList(),
+      'receipts':
+          (await _isar.receipts.where().findAll()).map(_receiptToMap).toList(),
+      'goals': (await _isar.goals.where().findAll()).map(_goalToMap).toList(),
       'settings': _settingsToMap(await _isar.settings.get(0)),
     };
     return const JsonEncoder.withIndent('  ').convert(data);
@@ -76,24 +73,24 @@ class BackupService {
       await _isar.receipts.clear();
       await _isar.goals.clear();
 
-      await _isar.accounts.putAll(
-          _list(data['accounts']).map(_accountFromMap).toList());
-      await _isar.categories.putAll(
-          _list(data['categories']).map(_categoryFromMap).toList());
+      await _isar.accounts
+          .putAll(_list(data['accounts']).map(_accountFromMap).toList());
+      await _isar.categories
+          .putAll(_list(data['categories']).map(_categoryFromMap).toList());
       await _isar.transactions.putAll(
           _list(data['transactions']).map(_transactionFromMap).toList());
       await _isar.recurringRules.putAll(
           _list(data['recurringRules']).map(_recurringFromMap).toList());
-      await _isar.receipts.putAll(
-          _list(data['receipts']).map(_receiptFromMap).toList());
-      await _isar.goals
-          .putAll(_list(data['goals']).map(_goalFromMap).toList());
+      await _isar.receipts
+          .putAll(_list(data['receipts']).map(_receiptFromMap).toList());
+      await _isar.goals.putAll(_list(data['goals']).map(_goalFromMap).toList());
 
       if (data['settings'] != null) {
         // Muta la fila existente para preservar los ajustes locales que no
         // viajan en el backup (ver `_applySettingsFromMap`).
         final current = await _isar.settings.get(0) ?? AppSettings();
-        _applySettingsFromMap(current, data['settings'] as Map<String, dynamic>);
+        _applySettingsFromMap(
+            current, data['settings'] as Map<String, dynamic>);
         await _isar.settings.put(current..id = 0);
       }
     });
@@ -132,8 +129,7 @@ class BackupService {
   // --- Mapeos (toMap / fromMap) ---
 
   List<Map<String, dynamic>> _list(dynamic raw) =>
-      (raw as List<dynamic>? ?? const [])
-          .cast<Map<String, dynamic>>();
+      (raw as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
 
   static const Uuid _uuid = Uuid();
 
@@ -176,6 +172,7 @@ class BackupService {
         'colorValue': a.colorValue,
         'archived': a.archived,
         'includeInTotal': a.includeInTotal,
+        'chargeExpensesNextBusinessDay': a.chargeExpensesNextBusinessDay,
         'note': a.note,
         'parentId': a.parentId,
         'bankAccountId': a.bankAccountId,
@@ -192,14 +189,16 @@ class BackupService {
       Account()
         ..id = m['id'] as int
         ..name = m['name'] as String
-        ..type =
-            enumByName(AccountType.values, m['type'] as String?, AccountType.bank)
+        ..type = enumByName(
+            AccountType.values, m['type'] as String?, AccountType.bank)
         ..initialBalanceCents = m['initialBalanceCents'] as int? ?? 0
         ..currency = m['currency'] as String? ?? 'EUR'
         ..iconName = m['iconName'] as String? ?? 'account_balance'
         ..colorValue = m['colorValue'] as int? ?? 0xFF1976D2
         ..archived = m['archived'] as bool? ?? false
         ..includeInTotal = m['includeInTotal'] as bool? ?? true
+        ..chargeExpensesNextBusinessDay =
+            m['chargeExpensesNextBusinessDay'] as bool? ?? false
         ..note = m['note'] as String? ?? ''
         ..parentId = m['parentId'] as int?
         ..bankAccountId = m['bankAccountId'] as int?
@@ -245,6 +244,7 @@ class BackupService {
         'amountCents': t.amountCents,
         'concept': t.concept,
         'date': t.date.toIso8601String(),
+        'chargeDate': t.chargeDate?.toIso8601String(),
         'note': t.note,
         'accountId': t.accountId,
         'toAccountId': t.toAccountId,
@@ -256,11 +256,12 @@ class BackupService {
   TransactionModel _transactionFromMap(Map<String, dynamic> m) => _withSync(
       TransactionModel()
         ..id = m['id'] as int
-        ..type = enumByName(
-            TransactionType.values, m['type'] as String?, TransactionType.expense)
+        ..type = enumByName(TransactionType.values, m['type'] as String?,
+            TransactionType.expense)
         ..amountCents = m['amountCents'] as int? ?? 0
         ..concept = m['concept'] as String? ?? ''
         ..date = DateTime.parse(m['date'] as String)
+        ..chargeDate = _parseDate(m['chargeDate'] as String?)
         ..note = m['note'] as String? ?? ''
         ..accountId = m['accountId'] as int? ?? 0
         ..toAccountId = m['toAccountId'] as int?
@@ -301,9 +302,8 @@ class BackupService {
             m['frequency'] as String?, RecurringFrequency.monthly)
         ..interval = m['interval'] as int? ?? 1
         ..nextDate = DateTime.parse(m['nextDate'] as String)
-        ..endDate = m['endDate'] == null
-            ? null
-            : DateTime.parse(m['endDate'] as String)
+        ..endDate =
+            m['endDate'] == null ? null : DateTime.parse(m['endDate'] as String)
         ..active = m['active'] as bool? ?? true
         ..notifyEnabled = m['notifyEnabled'] as bool? ?? false
         ..notifyDaysBefore = m['notifyDaysBefore'] as int? ?? 0

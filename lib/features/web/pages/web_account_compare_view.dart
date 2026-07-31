@@ -10,7 +10,8 @@ import '../widgets/web_ui.dart';
 /// y nº de movimientos por cuenta (las transferencias cuentan como entrada/salida
 /// de la cuenta implicada). Extra de escritorio.
 class WebAccountCompareView extends ConsumerWidget {
-  const WebAccountCompareView({super.key, required this.from, required this.to});
+  const WebAccountCompareView(
+      {super.key, required this.from, required this.to});
   final DateTime from;
   final DateTime to;
 
@@ -23,7 +24,9 @@ class WebAccountCompareView extends ConsumerWidget {
     final expense = <int, int>{};
     final count = <int, int>{};
     for (final t in txns) {
-      if (t.date.isBefore(from) || t.date.isAfter(to)) continue;
+      if (t.effectiveDate.isBefore(from) || t.effectiveDate.isAfter(to)) {
+        continue;
+      }
       switch (t.type) {
         case TransactionType.income:
           income[t.accountId] = (income[t.accountId] ?? 0) + t.amountCents;
@@ -119,8 +122,7 @@ class _NetBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final frac = (net.abs() / maxAbs).clamp(0.0, 1.0);
-    final color =
-        net >= 0 ? Colors.green : Theme.of(context).colorScheme.error;
+    final color = net >= 0 ? Colors.green : Theme.of(context).colorScheme.error;
     return SizedBox(
       width: 90,
       child: Align(

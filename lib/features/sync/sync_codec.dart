@@ -38,6 +38,7 @@ class SyncCodec {
           'note': a.note,
           'archived': a.archived,
           'includeInTotal': a.includeInTotal,
+          'chargeExpensesNextBusinessDay': a.chargeExpensesNextBusinessDay,
           'sortOrder': a.sortOrder,
           'parentUuid': uuidOf(SyncCollection.account, a.parentId),
           'bankUuid': uuidOf(SyncCollection.account, a.bankAccountId),
@@ -77,6 +78,7 @@ class SyncCodec {
           'amountCents': t.amountCents,
           'concept': t.concept,
           'date': t.date.toIso8601String(),
+          'chargeDate': t.chargeDate?.toIso8601String(),
           'note': t.note,
           'accountUuid': uuidOf(SyncCollection.account, t.accountId),
           'toAccountUuid': uuidOf(SyncCollection.account, t.toAccountId),
@@ -126,7 +128,8 @@ class SyncCodec {
           'rawText': r.rawText,
           'categoryUuid': uuidOf(SyncCollection.category, r.categoryId),
           'accountUuid': uuidOf(SyncCollection.account, r.accountId),
-          'transactionUuid': uuidOf(SyncCollection.transaction, r.transactionId),
+          'transactionUuid':
+              uuidOf(SyncCollection.transaction, r.transactionId),
         },
       );
 
@@ -162,7 +165,8 @@ class SyncCodec {
       ..updatedAt = c.updatedAt
       ..deletedAt = c.deletedAt
       ..name = d['name'] as String? ?? ''
-      ..type = enumByName(AccountType.values, d['type'] as String?, AccountType.bank)
+      ..type =
+          enumByName(AccountType.values, d['type'] as String?, AccountType.bank)
       ..initialBalanceCents = d['initialBalanceCents'] as int? ?? 0
       ..currency = d['currency'] as String? ?? 'EUR'
       ..iconName = d['iconName'] as String? ?? 'account_balance'
@@ -170,14 +174,18 @@ class SyncCodec {
       ..note = d['note'] as String? ?? ''
       ..archived = d['archived'] as bool? ?? false
       ..includeInTotal = d['includeInTotal'] as bool? ?? true
+      ..chargeExpensesNextBusinessDay =
+          d.containsKey('chargeExpensesNextBusinessDay')
+              ? d['chargeExpensesNextBusinessDay'] as bool? ?? false
+              : target.chargeExpensesNextBusinessDay
       ..sortOrder = d['sortOrder'] as int? ?? 0
       ..parentId = idOf(SyncCollection.account, d['parentUuid'] as String?)
       ..bankAccountId = idOf(SyncCollection.account, d['bankUuid'] as String?)
       ..depositRateBps = d['depositRateBps'] as int?
       ..depositStartDate = _parseDate(d['depositStartDate'] as String?)
       ..depositEndDate = _parseDate(d['depositEndDate'] as String?)
-      ..depositPayout = enumByName(
-          DepositPayout.values, d['depositPayout'] as String?, DepositPayout.atMaturity)
+      ..depositPayout = enumByName(DepositPayout.values,
+          d['depositPayout'] as String?, DepositPayout.atMaturity)
       ..depositAutoRenew = d['depositAutoRenew'] as bool? ?? false
       ..nominalCents = d['nominalCents'] as int?;
   }
@@ -192,8 +200,8 @@ class SyncCodec {
       ..updatedAt = c.updatedAt
       ..deletedAt = c.deletedAt
       ..name = d['name'] as String? ?? ''
-      ..kind =
-          enumByName(CategoryKind.values, d['kind'] as String?, CategoryKind.expense)
+      ..kind = enumByName(
+          CategoryKind.values, d['kind'] as String?, CategoryKind.expense)
       ..iconName = d['iconName'] as String? ?? 'category'
       ..colorValue = d['colorValue'] as int? ?? 0xFF9E9E9E
       ..isDefault = d['isDefault'] as bool? ?? false
@@ -212,9 +220,14 @@ class SyncCodec {
       ..amountCents = d['amountCents'] as int? ?? 0
       ..concept = d['concept'] as String? ?? ''
       ..date = DateTime.parse(d['date'] as String)
+      ..chargeDate = d.containsKey('chargeDate')
+          ? _parseDate(d['chargeDate'] as String?)
+          : target.chargeDate
       ..note = d['note'] as String? ?? ''
-      ..accountId = idOf(SyncCollection.account, d['accountUuid'] as String?) ?? 0
-      ..toAccountId = idOf(SyncCollection.account, d['toAccountUuid'] as String?)
+      ..accountId =
+          idOf(SyncCollection.account, d['accountUuid'] as String?) ?? 0
+      ..toAccountId =
+          idOf(SyncCollection.account, d['toAccountUuid'] as String?)
       ..categoryId = idOf(SyncCollection.category, d['categoryUuid'] as String?)
       ..recurringRuleId =
           idOf(SyncCollection.recurringRule, d['recurringRuleUuid'] as String?)
@@ -232,8 +245,8 @@ class SyncCodec {
           TransactionType.values, d['type'] as String?, TransactionType.expense)
       ..amountCents = d['amountCents'] as int? ?? 0
       ..concept = d['concept'] as String? ?? ''
-      ..frequency = enumByName(RecurringFrequency.values, d['frequency'] as String?,
-          RecurringFrequency.monthly)
+      ..frequency = enumByName(RecurringFrequency.values,
+          d['frequency'] as String?, RecurringFrequency.monthly)
       ..interval = d['interval'] as int? ?? 1
       ..nextDate = DateTime.parse(d['nextDate'] as String)
       ..endDate =
@@ -243,8 +256,10 @@ class SyncCodec {
       ..notifyDaysBefore = d['notifyDaysBefore'] as int? ?? 0
       ..notifyHour = d['notifyHour'] as int? ?? 9
       ..notifyMinute = d['notifyMinute'] as int? ?? 0
-      ..accountId = idOf(SyncCollection.account, d['accountUuid'] as String?) ?? 0
-      ..categoryId = idOf(SyncCollection.category, d['categoryUuid'] as String?);
+      ..accountId =
+          idOf(SyncCollection.account, d['accountUuid'] as String?) ?? 0
+      ..categoryId =
+          idOf(SyncCollection.category, d['categoryUuid'] as String?);
   }
 
   /// No escribe `imagePath` (no se sincroniza); conserva el que ya tuviera la

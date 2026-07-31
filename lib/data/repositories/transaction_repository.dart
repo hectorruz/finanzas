@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
+import '../../core/planning/charge_date_planner.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../models/account.dart';
 import '../models/enums.dart';
 import '../models/transaction.dart';
 import 'account_repository.dart';
@@ -85,9 +87,35 @@ class TransactionRepository {
   Future<TransactionModel?> getByUuid(String uuid) =>
       _isar.transactions.filter().uuidEqualTo(uuid).findFirst();
 
-  Future<int> save(TransactionModel txn) {
+  Future<int> save(TransactionModel txn) async {
+    final previous = txn.id == Isar.autoIncrement
+        ? null
+        : await _isar.transactions.get(txn.id);
+    final relevantChange = previous == null ||
+        previous.type != txn.type ||
+        previous.accountId != txn.accountId ||
+        previous.date.millisecondsSinceEpoch != txn.date.millisecondsSinceEpoch;
+
+    // No recalcular al editar concepto/importe/categoría/nota: así activar el
+    // ajuste de una cuenta nunca altera gastos históricos de forma indirecta.
+    if (relevantChange) {
+      txn.chargeDate = await _plannedChargeDate(txn);
+    } else if (txn.type != TransactionType.expense) {
+      txn.chargeDate = null;
+    }
     stampForSave(txn);
     return _isar.writeTxn(() => _isar.transactions.put(txn));
+  }
+
+  Future<DateTime?> _plannedChargeDate(TransactionModel txn) async {
+    final account = await _isar.accounts.get(txn.accountId);
+    return plannedChargeDate(
+      type: txn.type,
+      expenseDate: txn.date,
+      accountType: account?.type ?? AccountType.bank,
+      chargeExpensesNextBusinessDay:
+          account?.chargeExpensesNextBusinessDay ?? false,
+    );
   }
 
   /// Borrado lógico (tombstone): marca [deletedAt] en vez de borrar físicamente,
@@ -129,25 +157,30 @@ class TransactionRepository {
 
   /// Mueve en lote varios movimientos a otra cuenta.
   Future<void> bulkSetAccount(List<int> ids, int accountId) async {
+    final account = await _isar.accounts.get(accountId);
     await _isar.writeTxn(() async {
       final now = DateTime.now();
       for (final id in ids) {
         final t = await _isar.transactions.get(id);
         if (t == null) continue;
         t.accountId = accountId;
+        t.chargeDate = plannedChargeDate(
+          type: t.type,
+          expenseDate: t.date,
+          accountType: account?.type ?? AccountType.bank,
+          chargeExpensesNextBusinessDay:
+              account?.chargeExpensesNextBusinessDay ?? false,
+        );
         stampForSave(t, now: now);
         await _isar.transactions.put(t);
       }
     });
   }
 
-  Future<List<TransactionModel>> recent({int limit = 10}) {
-    return _isar.transactions
-        .filter()
-        .deletedAtIsNull()
-        .sortByDateDesc()
-        .limit(limit)
-        .findAll();
+  Future<List<TransactionModel>> recent({int limit = 10}) async {
+    final all = await _isar.transactions.filter().deletedAtIsNull().findAll();
+    all.sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
+    return all.take(limit).toList();
   }
 
   /// Aplica un [TransactionFilter]. El rango de fechas, tipo e importe se
@@ -178,8 +211,8 @@ class TransactionRepository {
     }
 
     final filtered = all.where((t) {
-      if (f.from != null && t.date.isBefore(f.from!)) return false;
-      if (f.to != null && t.date.isAfter(f.to!)) return false;
+      if (f.from != null && t.effectiveDate.isBefore(f.from!)) return false;
+      if (f.to != null && t.effectiveDate.isAfter(f.to!)) return false;
       if (f.types.isNotEmpty && !f.types.contains(t.type)) return false;
       if (f.accountIds.isNotEmpty &&
           !f.accountIds.contains(t.accountId) &&
@@ -198,9 +231,9 @@ class TransactionRepository {
 
     switch (f.sort) {
       case TransactionSort.dateDesc:
-        filtered.sort((a, b) => b.date.compareTo(a.date));
+        filtered.sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
       case TransactionSort.dateAsc:
-        filtered.sort((a, b) => a.date.compareTo(b.date));
+        filtered.sort((a, b) => a.effectiveDate.compareTo(b.effectiveDate));
       case TransactionSort.amountDesc:
         filtered.sort((a, b) => b.amountCents.compareTo(a.amountCents));
       case TransactionSort.amountAsc:
@@ -214,11 +247,9 @@ class TransactionRepository {
     DateTime from,
     DateTime to,
   ) async {
-    final txns = await _isar.transactions
-        .filter()
-        .deletedAtIsNull()
-        .dateBetween(from, to)
-        .findAll();
+    final txns = (await _isar.transactions.filter().deletedAtIsNull().findAll())
+        .where((t) =>
+            !t.effectiveDate.isBefore(from) && !t.effectiveDate.isAfter(to));
     var income = 0;
     var expense = 0;
     for (final t in txns) {

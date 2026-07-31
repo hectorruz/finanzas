@@ -42,15 +42,17 @@ class _WebCalendarViewState extends ConsumerState<WebCalendarView> {
     // Neto por día del mes visible (transferencias no cuentan al total).
     final netByDay = <int, int>{};
     for (final t in txns) {
-      if (t.date.year != _month.year || t.date.month != _month.month) continue;
+      final date = t.effectiveDate;
+      if (date.year != _month.year || date.month != _month.month) continue;
       final e = t.type == TransactionType.income
           ? t.amountCents
           : (t.type == TransactionType.expense ? -t.amountCents : 0);
-      netByDay[t.date.day] = (netByDay[t.date.day] ?? 0) + e;
+      netByDay[date.day] = (netByDay[date.day] ?? 0) + e;
     }
 
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
-    final firstWeekday = DateTime(_month.year, _month.month, 1).weekday; // 1=Mon
+    final firstWeekday =
+        DateTime(_month.year, _month.month, 1).weekday; // 1=Mon
     final leading = firstWeekday - 1;
 
     return Column(
@@ -87,7 +89,8 @@ class _WebCalendarViewState extends ConsumerState<WebCalendarView> {
                                 .textTheme
                                 .labelSmall
                                 ?.copyWith(
-                                    color: Theme.of(context).colorScheme.outline)),
+                                    color:
+                                        Theme.of(context).colorScheme.outline)),
                       ),
                     ),
                 ],
@@ -105,8 +108,8 @@ class _WebCalendarViewState extends ConsumerState<WebCalendarView> {
                       day: day,
                       net: netByDay[day],
                       selected: _selectedDay?.day == day,
-                      onTap: () => setState(() =>
-                          _selectedDay = DateTime(_month.year, _month.month, day)),
+                      onTap: () => setState(() => _selectedDay =
+                          DateTime(_month.year, _month.month, day)),
                     ),
                 ],
               ),
@@ -126,9 +129,9 @@ class _WebCalendarViewState extends ConsumerState<WebCalendarView> {
     final day = _selectedDay!;
     final movements = txns
         .where((t) =>
-            t.date.year == day.year &&
-            t.date.month == day.month &&
-            t.date.day == day.day)
+            t.effectiveDate.year == day.year &&
+            t.effectiveDate.month == day.month &&
+            t.effectiveDate.day == day.day)
         .toList()
       ..sort((a, b) => b.amountCents.compareTo(a.amountCents));
     return WebCard(
@@ -144,15 +147,14 @@ class _WebCalendarViewState extends ConsumerState<WebCalendarView> {
               child: Text('Sin movimientos este día.'),
             )
           else
-            for (final t in movements)
-              _movementTile(context, t, categories),
+            for (final t in movements) _movementTile(context, t, categories),
         ],
       ),
     );
   }
 
-  Widget _movementTile(
-      BuildContext context, TransactionDto t, Map<int, CategoryDto> categories) {
+  Widget _movementTile(BuildContext context, TransactionDto t,
+      Map<int, CategoryDto> categories) {
     final scheme = Theme.of(context).colorScheme;
     final isIncome = t.type == TransactionType.income;
     final isTransfer = t.type == TransactionType.transfer;
@@ -163,7 +165,9 @@ class _WebCalendarViewState extends ConsumerState<WebCalendarView> {
       leading: WebColorDot(
         size: 30,
         colorValue: cat?.colorValue ?? 0xFF9E9E9E,
-        icon: isTransfer ? Icons.swap_horiz : webIconFor(cat?.iconName ?? 'category'),
+        icon: isTransfer
+            ? Icons.swap_horiz
+            : webIconFor(cat?.iconName ?? 'category'),
       ),
       title: Text(t.concept.isEmpty ? (cat?.name ?? 'Movimiento') : t.concept),
       trailing: WebMoneyText(
@@ -212,8 +216,7 @@ class _DayCell extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text('$day',
-                    style: Theme.of(context).textTheme.bodyMedium),
+                Text('$day', style: Theme.of(context).textTheme.bodyMedium),
                 if (hasData)
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -221,7 +224,8 @@ class _DayCell extends StatelessWidget {
                       net!,
                       signed: true,
                       color: color,
-                      style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w600),
+                      style: const TextStyle(
+                          fontSize: 10, fontWeight: FontWeight.w600),
                     ),
                   ),
               ],

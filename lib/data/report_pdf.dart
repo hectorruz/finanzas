@@ -52,8 +52,8 @@ Future<File> buildReportPdf(ReportData data) async {
 
   // Fuente con soporte Unicode (incluye el símbolo €, que las fuentes
   // estándar del PDF no traen).
-  final base = pw.Font.ttf(
-      await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'));
+  final base =
+      pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Regular.ttf'));
   final bold =
       pw.Font.ttf(await rootBundle.load('assets/fonts/NotoSans-Bold.ttf'));
   final theme = pw.ThemeData.withFont(base: base, bold: bold);
@@ -98,8 +98,8 @@ Future<File> buildReportPdf(ReportData data) async {
     }
     if (data.accountBalances.isNotEmpty) {
       sections.add(_subheading('Saldo por cuenta'));
-      sections.add(_amountTable('Cuenta', data.accountBalances, null,
-          showPct: false));
+      sections.add(
+          _amountTable('Cuenta', data.accountBalances, null, showPct: false));
     }
     if (data.categoryExpenses.isNotEmpty) {
       sections.add(_subheading('Gasto por categoría'));
@@ -133,8 +133,7 @@ Future<File> buildReportPdf(ReportData data) async {
 
   if (o.incomeByAccount && data.incomeByAccount.isNotEmpty) {
     sections.add(_sectionTitle('Ingreso por cuenta'));
-    sections.add(_amountTable(
-        'Cuenta', data.incomeByAccount, data.totalIncome,
+    sections.add(_amountTable('Cuenta', data.incomeByAccount, data.totalIncome,
         showPct: o.showPercentages));
     sections.add(pw.SizedBox(height: 18));
   }
@@ -163,8 +162,8 @@ Future<File> buildReportPdf(ReportData data) async {
   }
 
   if (o.evolution && data.evolution.isNotEmpty) {
-    sections.add(
-        _sectionTitle('Evolución · ${o.granularity.label.toLowerCase()}'));
+    sections
+        .add(_sectionTitle('Evolución · ${o.granularity.label.toLowerCase()}'));
     if (o.barChart) {
       sections.add(_barBlock(data));
       sections.add(pw.SizedBox(height: 8));
@@ -214,7 +213,7 @@ Future<File> buildReportPdf(ReportData data) async {
       rows: [
         for (final t in data.movements)
           [
-            df.format(t.date),
+            df.format(t.effectiveDate),
             _typeLabel(t.type),
             t.concept,
             t.categoryId == null
@@ -293,8 +292,10 @@ pw.Widget _banner(ReportOptions o, DateFormat df) => pw.Container(
 pw.Widget _summaryCards(ReportData data) {
   final o = data.options;
   final cards = <pw.Widget>[
-    if (o.flow.showsIncome) _card('Ingresos', _money(data.totalIncome), _income),
-    if (o.flow.showsExpense) _card('Gastos', _money(data.totalExpense), _expense),
+    if (o.flow.showsIncome)
+      _card('Ingresos', _money(data.totalIncome), _income),
+    if (o.flow.showsExpense)
+      _card('Gastos', _money(data.totalExpense), _expense),
     if (o.flow == ReportFlow.both)
       _card('Neto', _signed(data.net), data.net >= 0 ? _income : _expense),
   ];
@@ -411,35 +412,43 @@ pw.Widget? _blockFor(String key, ReportData data, pw.Widget? pie) {
     case 'chartCategoryPie':
       return pie == null
           ? null
-          : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              _sectionTitle('Reparto de gasto'),
-              pie,
-            ]);
+          : pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                  _sectionTitle('Reparto de gasto'),
+                  pie,
+                ]);
     case 'chartEvolutionBar':
       return (o.barChart && data.evolution.isNotEmpty)
-          ? pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              _sectionTitle('Evolución'),
-              _barBlock(data),
-            ])
+          ? pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                  _sectionTitle('Evolución'),
+                  _barBlock(data),
+                ])
           : null;
     case 'blockComparison':
       return data.comparison == null ? null : _comparisonRow(data);
     case 'blockAverages':
       return data.averages == null
           ? null
-          : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              _sectionTitle('Medias y récords'),
-              _averagesBlock(data),
-            ]);
+          : pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                  _sectionTitle('Medias y récords'),
+                  _averagesBlock(data),
+                ]);
     case 'blockTopCategories':
       return data.categoryExpenses.isEmpty
           ? null
-          : pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-              _sectionTitle('Top categorías de gasto'),
-              _amountTable('Categoría', data.categoryExpenses.take(5).toList(),
-                  data.totalExpense,
-                  showPct: o.showPercentages),
-            ]);
+          : pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                  _sectionTitle('Top categorías de gasto'),
+                  _amountTable('Categoría',
+                      data.categoryExpenses.take(5).toList(), data.totalExpense,
+                      showPct: o.showPercentages),
+                ]);
     default:
       return null;
   }
@@ -609,10 +618,7 @@ pw.Widget _pieBlock(List<LabeledAmount> items, int total) {
     legend.add(pw.Padding(
       padding: const pw.EdgeInsets.only(bottom: 4),
       child: pw.Row(children: [
-        pw.Container(
-            width: 9,
-            height: 9,
-            color: _palette[i % _palette.length]),
+        pw.Container(width: 9, height: 9, color: _palette[i % _palette.length]),
         pw.SizedBox(width: 6),
         pw.Expanded(
             child: pw.Text(s.label,
@@ -768,9 +774,7 @@ pw.Widget _subheading(String text) => pw.Container(
       margin: const pw.EdgeInsets.only(top: 6, bottom: 6),
       child: pw.Text(text,
           style: pw.TextStyle(
-              fontSize: 11,
-              fontWeight: pw.FontWeight.bold,
-              color: _ink)),
+              fontSize: 11, fontWeight: pw.FontWeight.bold, color: _ink)),
     );
 
 pw.Widget _table({
@@ -795,6 +799,5 @@ pw.Widget _table({
       headerAlignment: pw.Alignment.centerLeft,
       cellAlignment: pw.Alignment.centerLeft,
       cellAlignments: align,
-      cellPadding:
-          const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      cellPadding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 5),
     );

@@ -39,8 +39,8 @@ class _WebAccountsPageState extends ConsumerState<WebAccountsPage> {
         FilledButton.icon(
           icon: const Icon(Icons.add),
           label: const Text('Nueva cuenta'),
-          onPressed: () =>
-              showDialog(context: context, builder: (_) => const WebAccountDialog()),
+          onPressed: () => showDialog(
+              context: context, builder: (_) => const WebAccountDialog()),
         ),
       ],
       child: accountsAsync.when(
@@ -84,8 +84,7 @@ class _WebAccountsPageState extends ConsumerState<WebAccountsPage> {
                       _AccountRow(
                         row: row,
                         selected: row.item.id == _selectedId,
-                        onTap: () =>
-                            setState(() => _selectedId = row.item.id),
+                        onTap: () => setState(() => _selectedId = row.item.id),
                         onEdit: () => showDialog(
                             context: context,
                             builder: (_) =>
@@ -200,10 +199,9 @@ class _AccountDetail extends ConsumerWidget {
     final all = ref.watch(webAllTransactionsProvider).valueOrNull ?? const [];
     final categories = ref.watch(webCategoriesByIdProvider);
     final movements = all
-        .where((t) =>
-            t.accountId == account.id || t.toAccountId == account.id)
+        .where((t) => t.accountId == account.id || t.toAccountId == account.id)
         .toList()
-      ..sort((a, b) => b.date.compareTo(a.date));
+      ..sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
 
     return WebCard(
       child: Column(
@@ -270,8 +268,8 @@ class _AccountDetail extends ConsumerWidget {
     );
   }
 
-  Widget _movementTile(
-      BuildContext context, TransactionDto t, Map<int, CategoryDto> categories) {
+  Widget _movementTile(BuildContext context, TransactionDto t,
+      Map<int, CategoryDto> categories) {
     final scheme = Theme.of(context).colorScheme;
     // Signo relativo a ESTA cuenta (en transferencias, salida si es origen).
     final isTransfer = t.type == TransactionType.transfer;
@@ -279,7 +277,8 @@ class _AccountDetail extends ConsumerWidget {
     if (isTransfer) {
       effect = t.accountId == account.id ? -t.amountCents : t.amountCents;
     } else {
-      effect = t.type == TransactionType.income ? t.amountCents : -t.amountCents;
+      effect =
+          t.type == TransactionType.income ? t.amountCents : -t.amountCents;
     }
     final cat = t.categoryId != null ? categories[t.categoryId] : null;
     return ListTile(
@@ -288,11 +287,16 @@ class _AccountDetail extends ConsumerWidget {
       leading: WebColorDot(
         size: 30,
         colorValue: cat?.colorValue ?? 0xFF9E9E9E,
-        icon: isTransfer ? Icons.swap_horiz : webIconFor(cat?.iconName ?? 'category'),
+        icon: isTransfer
+            ? Icons.swap_horiz
+            : webIconFor(cat?.iconName ?? 'category'),
       ),
       title: Text(t.concept.isEmpty ? (cat?.name ?? 'Movimiento') : t.concept,
           maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(DateFormat('dd/MM/yyyy').format(t.date)),
+      subtitle: Text(t.chargeDate == null
+          ? DateFormat('dd/MM/yyyy').format(t.date)
+          : 'Gasto ${DateFormat('dd/MM/yyyy').format(t.date)} · '
+              'Cobro ${DateFormat('dd/MM/yyyy').format(t.chargeDate!)}'),
       trailing: WebMoneyText(
         effect,
         signed: true,

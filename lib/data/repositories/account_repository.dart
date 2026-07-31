@@ -95,10 +95,13 @@ class AccountRepository {
   }
 
   /// Calcula el saldo actual de una cuenta: saldo inicial + movimientos.
-  Future<int> balanceCents(int accountId) async {
+  Future<int> balanceCents(int accountId, {DateTime? asOf}) async {
     final acc = await _isar.accounts.get(accountId);
     if (acc == null) return 0;
     var total = acc.initialBalanceCents;
+    final reference = asOf ?? DateTime.now();
+    final referenceDay =
+        DateTime(reference.year, reference.month, reference.day);
 
     final outgoing = await _isar.transactions
         .filter()
@@ -106,6 +109,14 @@ class AccountRepository {
         .accountIdEqualTo(accountId)
         .findAll();
     for (final t in outgoing) {
+      if (t.chargeDate != null) {
+        final chargeDay = DateTime(
+          t.chargeDate!.year,
+          t.chargeDate!.month,
+          t.chargeDate!.day,
+        );
+        if (chargeDay.isAfter(referenceDay)) continue;
+      }
       total += t.signedCents;
     }
 

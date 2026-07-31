@@ -30,6 +30,7 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
   int? _parentId;
   int _initialCents = 0;
   bool _includeInTotal = true;
+  bool _chargeExpensesNextBusinessDay = false;
   bool _archived = false;
   late int _color;
   late String _icon;
@@ -58,6 +59,7 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
     _parentId = e?.parentId ?? widget.parentId;
     _initialCents = e?.initialBalanceCents ?? 0;
     _includeInTotal = e?.includeInTotal ?? true;
+    _chargeExpensesNextBusinessDay = e?.chargeExpensesNextBusinessDay ?? false;
     _archived = e?.archived ?? false;
     _color = e?.colorValue ?? 0xFF2196F3;
     _icon = e?.iconName ?? 'account_balance';
@@ -136,6 +138,8 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
       note: _note.text.trim(),
       initialBalanceCents: _initialCents,
       includeInTotal: _includeInTotal,
+      chargeExpensesNextBusinessDay:
+          _type == AccountType.bank && _chargeExpensesNextBusinessDay,
       archived: _archived,
       parentId: _parentId,
       // El banco elegido a mano se guarda para depósitos/letras (también si es
@@ -175,9 +179,9 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
       context: context,
       builder: (_) => AlertDialog(
         title: const Text('Borrar cuenta'),
-        content: Text(
-            '¿Borrar "${e.name}"? Sus subcuentas y movimientos también se '
-            'borrarán.'),
+        content:
+            Text('¿Borrar "${e.name}"? Sus subcuentas y movimientos también se '
+                'borrarán.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -334,8 +338,7 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
                 'Nominal − precio de compra. Sin retención en origen (bruto)'),
             trailing: Text(
               Money(gain).format(),
-              style:
-                  const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+              style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
             ),
           ),
         ),
@@ -357,8 +360,7 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
     final bankExclude = {
       ...exclude,
       for (final a in accounts)
-        if (a.type == AccountType.deposit ||
-            a.type == AccountType.treasuryBill)
+        if (a.type == AccountType.deposit || a.type == AccountType.treasuryBill)
           a.id,
     };
 
@@ -372,7 +374,10 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
             children: [
               Row(
                 children: [
-                  Text(widget.existing == null ? 'Nueva cuenta' : 'Editar cuenta',
+                  Text(
+                      widget.existing == null
+                          ? 'Nueva cuenta'
+                          : 'Editar cuenta',
                       style: Theme.of(context).textTheme.titleLarge),
                   const Spacer(),
                   if (widget.existing != null)
@@ -391,7 +396,8 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
               SegmentedButton<AccountType>(
                 segments: const [
                   ButtonSegment(value: AccountType.bank, label: Text('Banco')),
-                  ButtonSegment(value: AccountType.cash, label: Text('Efectivo')),
+                  ButtonSegment(
+                      value: AccountType.cash, label: Text('Efectivo')),
                   ButtonSegment(
                       value: AccountType.investment, label: Text('Inversión')),
                   ButtonSegment(
@@ -441,6 +447,17 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
               if (_type == AccountType.deposit) ..._depositFields(context),
               if (_type == AccountType.treasuryBill)
                 ..._treasuryFields(context),
+              if (_type == AccountType.bank)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Cobrar gastos el siguiente día hábil'),
+                  subtitle: const Text(
+                    'Los gastos nuevos conservarán las fechas de gasto y cobro',
+                  ),
+                  value: _chargeExpensesNextBusinessDay,
+                  onChanged: (v) =>
+                      setState(() => _chargeExpensesNextBusinessDay = v),
+                ),
               const SizedBox(height: 6),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -471,8 +488,8 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(_error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error)),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                 ),
               const SizedBox(height: 20),
               Row(

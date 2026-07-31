@@ -177,8 +177,10 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
   Future<TransactionModel?> _findDuplicate(int cents, String merchant) async {
     final candidates = await ref.read(transactionRepositoryProvider).query(
           TransactionFilter(
-            from: _date.subtract(const Duration(days: 1)),
-            to: _date.add(const Duration(days: 2)),
+            // La consulta usa fecha efectiva; el detector compara después la
+            // fecha original, así que damos margen a cobros aplazados.
+            from: _date.subtract(const Duration(days: 7)),
+            to: _date.add(const Duration(days: 7)),
           ),
         );
     return findPossibleDuplicate(
@@ -313,8 +315,7 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
     final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
 
     final showForm = _imagePath != null || _isEditing;
-    final hasImageFile =
-        _imagePath != null && File(_imagePath!).existsSync();
+    final hasImageFile = _imagePath != null && File(_imagePath!).existsSync();
 
     return Scaffold(
       appBar: AppBar(
@@ -360,7 +361,9 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                 if (showForm) ...[
                   const SizedBox(height: 20),
                   Text(
-                    _isEditing ? 'Datos del ticket' : 'Datos detectados (editables)',
+                    _isEditing
+                        ? 'Datos del ticket'
+                        : 'Datos detectados (editables)',
                     style: Theme.of(context).textTheme.titleMedium,
                   ),
                   const SizedBox(height: 12),
@@ -373,8 +376,8 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                       helperText: _merchantConfident
                           ? null
                           : 'Detección dudosa: revísalo',
-                      helperStyle: TextStyle(
-                          color: Theme.of(context).colorScheme.error),
+                      helperStyle:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
                       suffixIcon: _merchantConfident
                           ? null
                           : Icon(Icons.warning_amber,
@@ -384,7 +387,8 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                   const SizedBox(height: 16),
                   AmountField(
                     initialCents: _cents,
-                    label: _totalConfident ? 'Total' : 'Total (dudoso: revísalo)',
+                    label:
+                        _totalConfident ? 'Total' : 'Total (dudoso: revísalo)',
                     onChangedCents: (c) => _cents = c,
                   ),
                   const SizedBox(height: 16),
@@ -397,8 +401,9 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     leading: const Icon(Icons.calendar_today),
-                    title: Text(
-                        _dateDetected ? 'Fecha' : 'Fecha (no detectada: revísala)'),
+                    title: Text(_dateDetected
+                        ? 'Fecha'
+                        : 'Fecha (no detectada: revísala)'),
                     trailing:
                         Text(DateFormat('d MMM yyyy', 'es').format(_date)),
                     onTap: () async {
@@ -447,7 +452,8 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                   FilledButton.icon(
                     onPressed: _save,
                     icon: const Icon(Icons.save),
-                    label: Text(_isEditing ? 'Guardar cambios' : 'Guardar ticket'),
+                    label:
+                        Text(_isEditing ? 'Guardar cambios' : 'Guardar ticket'),
                     style: FilledButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                     ),

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/money/money.dart';
+import '../../core/planning/charge_date_planner.dart';
 import '../../data/models/enums.dart';
 import 'web_models.dart';
 import 'web_providers.dart';
@@ -149,12 +150,33 @@ class _WebMovementFormState extends ConsumerState<WebMovementForm> {
     }
   }
 
+  DateTime? _previewChargeDate(List<AccountDto> accounts) {
+    final existing = widget.existing;
+    if (existing != null &&
+        existing.type == _type &&
+        existing.accountId == _accountId &&
+        existing.date.millisecondsSinceEpoch == _date.millisecondsSinceEpoch) {
+      return existing.chargeDate;
+    }
+    final account = accounts.where((a) => a.id == _accountId).firstOrNull;
+    if (account == null) return null;
+    return plannedChargeDate(
+      type: _type,
+      expenseDate: _date,
+      accountType: account.type,
+      chargeExpensesNextBusinessDay: account.chargeExpensesNextBusinessDay,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isTransfer = _type == TransactionType.transfer;
     final kind = _type == TransactionType.income
         ? CategoryKind.income
         : CategoryKind.expense;
+    final accounts =
+        ref.watch(webAccountsProvider).valueOrNull ?? const <AccountDto>[];
+    final previewChargeDate = _previewChargeDate(accounts);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -163,7 +185,8 @@ class _WebMovementFormState extends ConsumerState<WebMovementForm> {
         SegmentedButton<TransactionType>(
           segments: const [
             ButtonSegment(value: TransactionType.expense, label: Text('Gasto')),
-            ButtonSegment(value: TransactionType.income, label: Text('Ingreso')),
+            ButtonSegment(
+                value: TransactionType.income, label: Text('Ingreso')),
             ButtonSegment(
                 value: TransactionType.transfer, label: Text('Transf.')),
           ],
@@ -227,6 +250,15 @@ class _WebMovementFormState extends ConsumerState<WebMovementForm> {
             if (picked != null) setState(() => _date = picked);
           },
         ),
+        if (previewChargeDate != null)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.event_available_outlined),
+            title: const Text('Fecha de cobro'),
+            subtitle: const Text('Se usará en saldos, filtros e informes'),
+            trailing:
+                Text(DateFormat('d MMM yyyy', 'es').format(previewChargeDate)),
+          ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),

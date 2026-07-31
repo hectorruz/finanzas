@@ -31,6 +31,7 @@ class ApiSerializer {
         'balanceCents': balanceCents,
         'archived': a.archived,
         'includeInTotal': a.includeInTotal,
+        'chargeExpensesNextBusinessDay': a.chargeExpensesNextBusinessDay,
         'parentId': a.parentId,
         'bankAccountId': a.bankAccountId,
         'sortOrder': a.sortOrder,
@@ -50,16 +51,22 @@ class ApiSerializer {
       ..iconName = m['iconName'] as String? ?? t.iconName
       ..colorValue = m['colorValue'] as int? ?? t.colorValue
       ..note = m['note'] as String? ?? t.note
-      ..initialBalanceCents = m['initialBalanceCents'] as int? ?? t.initialBalanceCents
+      ..initialBalanceCents =
+          m['initialBalanceCents'] as int? ?? t.initialBalanceCents
       ..archived = m['archived'] as bool? ?? t.archived
       ..includeInTotal = m['includeInTotal'] as bool? ?? t.includeInTotal
-      ..parentId = m.containsKey('parentId') ? m['parentId'] as int? : t.parentId
+      ..chargeExpensesNextBusinessDay =
+          m['chargeExpensesNextBusinessDay'] as bool? ??
+              t.chargeExpensesNextBusinessDay
+      ..parentId =
+          m.containsKey('parentId') ? m['parentId'] as int? : t.parentId
       ..bankAccountId = m.containsKey('bankAccountId')
           ? m['bankAccountId'] as int?
           : t.bankAccountId
       ..sortOrder = m['sortOrder'] as int? ?? t.sortOrder
-      ..depositRateBps =
-          m.containsKey('depositRateBps') ? m['depositRateBps'] as int? : t.depositRateBps
+      ..depositRateBps = m.containsKey('depositRateBps')
+          ? m['depositRateBps'] as int?
+          : t.depositRateBps
       ..depositStartDate = m.containsKey('depositStartDate')
           ? _parseDate(m['depositStartDate'] as String?)
           : t.depositStartDate
@@ -69,8 +76,9 @@ class ApiSerializer {
       ..depositPayout = enumByName(
           DepositPayout.values, m['depositPayout'] as String?, t.depositPayout)
       ..depositAutoRenew = m['depositAutoRenew'] as bool? ?? t.depositAutoRenew
-      ..nominalCents =
-          m.containsKey('nominalCents') ? m['nominalCents'] as int? : t.nominalCents;
+      ..nominalCents = m.containsKey('nominalCents')
+          ? m['nominalCents'] as int?
+          : t.nominalCents;
   }
 
   static DateTime? _parseDate(String? s) =>
@@ -96,7 +104,8 @@ class ApiSerializer {
       ..iconName = m['iconName'] as String? ?? t.iconName
       ..colorValue = m['colorValue'] as int? ?? t.colorValue
       ..isDefault = m['isDefault'] as bool? ?? t.isDefault
-      ..parentId = m.containsKey('parentId') ? m['parentId'] as int? : t.parentId
+      ..parentId =
+          m.containsKey('parentId') ? m['parentId'] as int? : t.parentId
       ..sortOrder = m['sortOrder'] as int? ?? t.sortOrder;
   }
 
@@ -108,6 +117,7 @@ class ApiSerializer {
         'amountCents': t.amountCents,
         'concept': t.concept,
         'date': t.date.toIso8601String(),
+        'chargeDate': t.chargeDate?.toIso8601String(),
         'note': t.note,
         'accountId': t.accountId,
         'toAccountId': t.toAccountId,
@@ -125,6 +135,8 @@ class ApiSerializer {
       ..date = m['date'] == null
           ? DateTime.now()
           : DateTime.parse(m['date'] as String)
+      // La API web no decide la fecha de cobro: TransactionRepository la crea
+      // o recalcula al detectar cambios relevantes.
       ..note = m['note'] as String? ?? ''
       ..accountId = m['accountId'] as int? ?? 0
       ..toAccountId = m['toAccountId'] as int?
@@ -164,9 +176,8 @@ class ApiSerializer {
       ..nextDate = m['nextDate'] == null
           ? t.nextDate
           : DateTime.parse(m['nextDate'] as String)
-      ..endDate = m.containsKey('endDate')
-          ? _date(m['endDate'] as String?)
-          : t.endDate
+      ..endDate =
+          m.containsKey('endDate') ? _date(m['endDate'] as String?) : t.endDate
       ..active = m['active'] as bool? ?? t.active
       ..accountId = m['accountId'] as int? ?? t.accountId
       ..categoryId =
@@ -199,8 +210,9 @@ class ApiSerializer {
       ..currentCents = m['currentCents'] as int? ?? t.currentCents
       ..iconName = m['iconName'] as String? ?? t.iconName
       ..colorValue = m['colorValue'] as int? ?? t.colorValue
-      ..deadline =
-          m.containsKey('deadline') ? _date(m['deadline'] as String?) : t.deadline
+      ..deadline = m.containsKey('deadline')
+          ? _date(m['deadline'] as String?)
+          : t.deadline
       ..monthlyContributionCents =
           m['monthlyContributionCents'] as int? ?? t.monthlyContributionCents
       ..planMode = m['planMode'] as String? ?? t.planMode
@@ -240,7 +252,8 @@ class ApiSerializer {
   /// Aplica solo las claves presentes (patch parcial).
   void applySettings(AppSettings t, Map<String, dynamic> m) {
     if (m.containsKey('themeMode')) t.themeMode = m['themeMode'] as String;
-    if (m.containsKey('dynamicColor')) t.dynamicColor = m['dynamicColor'] as bool;
+    if (m.containsKey('dynamicColor'))
+      t.dynamicColor = m['dynamicColor'] as bool;
     if (m.containsKey('amoled')) t.amoled = m['amoled'] as bool;
     if (m.containsKey('seedColorValue')) {
       t.seedColorValue = m['seedColorValue'] as int;

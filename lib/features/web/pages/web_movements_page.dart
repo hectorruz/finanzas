@@ -193,16 +193,17 @@ class _MovementsTable extends ConsumerWidget {
     final accounts = ref.watch(webAccountsByIdProvider);
     final categories = ref.watch(webCategoriesByIdProvider);
     final sort = ref.watch(webTxFilterProvider).sort;
-    final sortIndex = (sort == WebTxSort.dateAsc || sort == WebTxSort.dateDesc)
-        ? 0
-        : 4;
+    final sortIndex =
+        (sort == WebTxSort.dateAsc || sort == WebTxSort.dateDesc) ? 0 : 5;
     final ascending = sort == WebTxSort.dateAsc || sort == WebTxSort.amountAsc;
 
     void setSort(int columnIndex, bool asc) {
       final next = columnIndex == 0
           ? (asc ? WebTxSort.dateAsc : WebTxSort.dateDesc)
           : (asc ? WebTxSort.amountAsc : WebTxSort.amountDesc);
-      ref.read(webTxFilterProvider.notifier).update((f) => f.copyWith(sort: next));
+      ref
+          .read(webTxFilterProvider.notifier)
+          .update((f) => f.copyWith(sort: next));
     }
 
     return SingleChildScrollView(
@@ -217,16 +218,17 @@ class _MovementsTable extends ConsumerWidget {
             sortAscending: ascending,
             onSelectAll: (v) => onSelectAll(v ?? false),
             columns: [
-              DataColumn(label: const Text('Fecha'), onSort: setSort),
+              DataColumn(label: const Text('Fecha gasto'), onSort: setSort),
+              const DataColumn(label: Text('Fecha cobro')),
               const DataColumn(label: Text('Concepto')),
               const DataColumn(label: Text('Categoría')),
               const DataColumn(label: Text('Cuenta')),
-              DataColumn(label: const Text('Importe'), numeric: true, onSort: setSort),
+              DataColumn(
+                  label: const Text('Importe'), numeric: true, onSort: setSort),
               const DataColumn(label: Text('')),
             ],
             rows: [
-              for (final t in list)
-                _row(context, ref, t, accounts, categories),
+              for (final t in list) _row(context, ref, t, accounts, categories),
             ],
           ),
         ),
@@ -251,10 +253,12 @@ class _MovementsTable extends ConsumerWidget {
         : (accounts[t.accountId]?.name ?? '—');
     return DataRow(
       selected: t.id != null && selected.contains(t.id),
-      onSelectChanged:
-          t.id == null ? null : (v) => onToggle(t.id!, v ?? false),
+      onSelectChanged: t.id == null ? null : (v) => onToggle(t.id!, v ?? false),
       cells: [
         DataCell(Text(DateFormat('dd/MM/yy').format(t.date))),
+        DataCell(Text(t.chargeDate == null
+            ? '—'
+            : DateFormat('dd/MM/yy').format(t.chargeDate!))),
         DataCell(Text(t.concept.isEmpty ? '—' : t.concept)),
         DataCell(Text(catName, overflow: TextOverflow.ellipsis)),
         DataCell(Text(accountName, overflow: TextOverflow.ellipsis)),
@@ -270,8 +274,7 @@ class _MovementsTable extends ConsumerWidget {
           icon: const Icon(Icons.edit_outlined, size: 18),
           tooltip: 'Editar',
           onPressed: () => showDialog(
-              context: context,
-              builder: (_) => WebMovementDialog(existing: t)),
+              context: context, builder: (_) => WebMovementDialog(existing: t)),
         )),
       ],
     );
@@ -298,8 +301,7 @@ class _DetailPanel extends StatelessWidget {
               children: [
                 Text('Detalle', style: Theme.of(context).textTheme.titleMedium),
                 const Spacer(),
-                IconButton(
-                    icon: const Icon(Icons.close), onPressed: onClose),
+                IconButton(icon: const Icon(Icons.close), onPressed: onClose),
               ],
             ),
             const SizedBox(height: 8),
@@ -376,10 +378,9 @@ class _BatchBar extends ConsumerWidget {
       ),
     );
     if (choice == null) return;
-    await ref
-        .read(webClientProvider)!
-        .batchTransactions('setCategory', selected.toList(),
-            categoryId: choice.id);
+    await ref.read(webClientProvider)!.batchTransactions(
+        'setCategory', selected.toList(),
+        categoryId: choice.id);
     bumpWebRefresh(ref);
     onDone();
   }
@@ -396,10 +397,9 @@ class _BatchBar extends ConsumerWidget {
       ),
     );
     if (choice?.id == null) return;
-    await ref
-        .read(webClientProvider)!
-        .batchTransactions('setAccount', selected.toList(),
-            accountId: choice!.id);
+    await ref.read(webClientProvider)!.batchTransactions(
+        'setAccount', selected.toList(),
+        accountId: choice!.id);
     bumpWebRefresh(ref);
     onDone();
   }
@@ -583,9 +583,10 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
             width: 110,
             child: TextField(
               controller: _min,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                  isDense: true, labelText: 'Mín €'),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration:
+                  const InputDecoration(isDense: true, labelText: 'Mín €'),
               onChanged: (v) =>
                   _update((x) => x.copyWith(minCents: Money.parseToCents(v))),
             ),
@@ -594,9 +595,10 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
             width: 110,
             child: TextField(
               controller: _max,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(
-                  isDense: true, labelText: 'Máx €'),
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration:
+                  const InputDecoration(isDense: true, labelText: 'Máx €'),
               onChanged: (v) =>
                   _update((x) => x.copyWith(maxCents: Money.parseToCents(v))),
             ),
@@ -622,8 +624,8 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
               if (range != null) {
                 _update((x) => x.copyWith(
                     from: range.start,
-                    to: DateTime(range.end.year, range.end.month,
-                        range.end.day, 23, 59, 59)));
+                    to: DateTime(range.end.year, range.end.month, range.end.day,
+                        23, 59, 59)));
               }
             },
           ),
@@ -635,7 +637,8 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
             items: const [
               DropdownMenuItem(
                   value: WebTxSort.dateDesc, child: Text('Fecha ↓')),
-              DropdownMenuItem(value: WebTxSort.dateAsc, child: Text('Fecha ↑')),
+              DropdownMenuItem(
+                  value: WebTxSort.dateAsc, child: Text('Fecha ↑')),
               DropdownMenuItem(
                   value: WebTxSort.amountDesc, child: Text('Importe ↓')),
               DropdownMenuItem(
@@ -651,7 +654,9 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
               onPressed: () {
                 _min.clear();
                 _max.clear();
-                ref.read(webTxFilterProvider.notifier).update((x) => x.cleared());
+                ref
+                    .read(webTxFilterProvider.notifier)
+                    .update((x) => x.cleared());
               },
             ),
         ],

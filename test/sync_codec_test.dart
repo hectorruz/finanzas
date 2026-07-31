@@ -34,6 +34,7 @@ void main() {
       ..amountCents = 4500
       ..concept = 'Mercadona'
       ..date = DateTime(2026, 6, 3)
+      ..chargeDate = DateTime(2026, 6, 4)
       ..accountId = 1
       ..categoryId = 7
       ..updatedAt = DateTime(2026, 6, 3);
@@ -62,6 +63,7 @@ void main() {
     expect(restored.amountCents, 4500);
     expect(restored.concept, 'Mercadona');
     expect(restored.date, DateTime(2026, 6, 3));
+    expect(restored.chargeDate, DateTime(2026, 6, 4));
     expect(restored.accountId, 99, reason: 'FK cuenta re-resuelta al id local');
     expect(restored.categoryId, 42, reason: 'FK categoría re-resuelta');
     expect(restored.type, TransactionType.expense);

@@ -27,7 +27,9 @@ void main() {
   test('export → import conserva uuid/updatedAt/deletedAt', () async {
     final accounts = AccountRepository(isar);
     final txns = TransactionRepository(isar);
-    final accId = await accounts.save(Account()..name = 'Banco');
+    final accId = await accounts.save(Account()
+      ..name = 'Banco'
+      ..chargeExpensesNextBusinessDay = true);
     final txId = await txns.save(TransactionModel()
       ..concept = 'Café'
       ..amountCents = 250
@@ -51,6 +53,11 @@ void main() {
     expect(restored!.uuid, original!.uuid);
     expect(restored.updatedAt, original.updatedAt);
     expect(restored.deletedAt, isNull);
+    expect(restored.chargeDate, DateTime(2026, 6, 2));
+    expect(
+      (await isar.accounts.get(accId))!.chargeExpensesNextBusinessDay,
+      isTrue,
+    );
 
     final restoredDeleted = await isar.transactions.get(delId);
     expect(restoredDeleted!.uuid, originalDeleted!.uuid);
@@ -68,7 +75,9 @@ void main() {
       s.paymentReaderEnabled = true;
       s.notificationAppRules = ['{"package":"com.banco"}'];
       s.backupEnabled = true;
-      s.backupProviderConfigs = ['{"provider":"nextcloud","password":"secreto"}'];
+      s.backupProviderConfigs = [
+        '{"provider":"nextcloud","password":"secreto"}'
+      ];
       // Un ajuste que SÍ se exporta, para confirmar que la importación lo aplica.
       s.hideAmounts = true;
     });
@@ -122,5 +131,7 @@ void main() {
     expect(t.deletedAt, isNull);
     final a = (await isar.accounts.where().findAll()).single;
     expect(a.uuid, isNotEmpty);
+    expect(a.chargeExpensesNextBusinessDay, isFalse);
+    expect(t.chargeDate, isNull);
   });
 }

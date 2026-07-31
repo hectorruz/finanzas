@@ -31,8 +31,7 @@ class TransactionTile extends ConsumerWidget {
     final categories = ref.watch(categoriesByIdProvider);
     final accounts = ref.watch(accountsByIdProvider);
 
-    final category =
-        txn.categoryId != null ? categories[txn.categoryId] : null;
+    final category = txn.categoryId != null ? categories[txn.categoryId] : null;
     final categoryFull =
         category != null ? categoryFullName(txn.categoryId, categories) : null;
     final account = accounts[txn.accountId];
@@ -59,7 +58,12 @@ class TransactionTile extends ConsumerWidget {
     final subtitleParts = <String>[
       if (categoryFull != null) categoryFull,
       if (account != null) account.name,
-      DateFormat('d MMM', 'es').format(txn.date),
+      if (txn.chargeDate == null)
+        DateFormat('d MMM', 'es').format(txn.date)
+      else ...[
+        'Gasto ${DateFormat('d MMM', 'es').format(txn.date)}',
+        'Cobro ${DateFormat('d MMM', 'es').format(txn.chargeDate!)}',
+      ],
     ];
 
     return ListTile(
@@ -67,9 +71,8 @@ class TransactionTile extends ConsumerWidget {
       selectedTileColor: scheme.primaryContainer.withOpacity(0.4),
       dense: dense,
       leading: CircleAvatar(
-        backgroundColor: selected
-            ? scheme.primary
-            : Color(accentInt).withOpacity(0.18),
+        backgroundColor:
+            selected ? scheme.primary : Color(accentInt).withOpacity(0.18),
         child: Icon(
           selected ? Icons.check : icon,
           color: selected ? scheme.onPrimary : Color(accentInt),

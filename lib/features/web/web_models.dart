@@ -104,6 +104,7 @@ class AccountDto implements WebTreeItem {
     this.balanceCents = 0,
     this.archived = false,
     this.includeInTotal = true,
+    this.chargeExpensesNextBusinessDay = false,
     this.parentId,
     this.bankAccountId,
     this.sortOrder = 0,
@@ -130,6 +131,7 @@ class AccountDto implements WebTreeItem {
   final int balanceCents;
   final bool archived;
   final bool includeInTotal;
+  final bool chargeExpensesNextBusinessDay;
   @override
   final int? parentId;
 
@@ -153,8 +155,8 @@ class AccountDto implements WebTreeItem {
   static AccountDto fromJson(Map<String, dynamic> m) => AccountDto(
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
-        type:
-            enumByName(AccountType.values, m['type'] as String?, AccountType.bank),
+        type: enumByName(
+            AccountType.values, m['type'] as String?, AccountType.bank),
         currency: m['currency'] as String? ?? 'EUR',
         iconName: m['iconName'] as String? ?? 'account_balance',
         colorValue: m['colorValue'] as int? ?? 0xFF2196F3,
@@ -163,6 +165,8 @@ class AccountDto implements WebTreeItem {
         balanceCents: m['balanceCents'] as int? ?? 0,
         archived: m['archived'] as bool? ?? false,
         includeInTotal: m['includeInTotal'] as bool? ?? true,
+        chargeExpensesNextBusinessDay:
+            m['chargeExpensesNextBusinessDay'] as bool? ?? false,
         parentId: m['parentId'] as int?,
         bankAccountId: m['bankAccountId'] as int?,
         sortOrder: m['sortOrder'] as int? ?? 0,
@@ -188,6 +192,7 @@ class AccountDto implements WebTreeItem {
         'initialBalanceCents': initialBalanceCents,
         'archived': archived,
         'includeInTotal': includeInTotal,
+        'chargeExpensesNextBusinessDay': chargeExpensesNextBusinessDay,
         'parentId': parentId,
         'bankAccountId': bankAccountId,
         'sortOrder': sortOrder,
@@ -257,6 +262,7 @@ class TransactionDto {
     required this.amountCents,
     required this.concept,
     required this.date,
+    this.chargeDate,
     this.note = '',
     required this.accountId,
     this.toAccountId,
@@ -270,6 +276,7 @@ class TransactionDto {
   final int amountCents;
   final String concept;
   final DateTime date;
+  final DateTime? chargeDate;
   final String note;
   final int accountId;
   final int? toAccountId;
@@ -279,11 +286,14 @@ class TransactionDto {
 
   static TransactionDto fromJson(Map<String, dynamic> m) => TransactionDto(
         id: m['id'] as int?,
-        type: enumByName(
-            TransactionType.values, m['type'] as String?, TransactionType.expense),
+        type: enumByName(TransactionType.values, m['type'] as String?,
+            TransactionType.expense),
         amountCents: m['amountCents'] as int? ?? 0,
         concept: m['concept'] as String? ?? '',
         date: DateTime.parse(m['date'] as String),
+        chargeDate: (m['chargeDate'] as String?) == null
+            ? null
+            : DateTime.tryParse(m['chargeDate'] as String),
         note: m['note'] as String? ?? '',
         accountId: m['accountId'] as int? ?? 0,
         toAccountId: m['toAccountId'] as int?,
@@ -304,7 +314,10 @@ class TransactionDto {
       };
 
   /// Signo según el efecto sobre la cuenta propietaria (solo un ingreso suma).
-  int get signedCents => type == TransactionType.income ? amountCents : -amountCents;
+  int get signedCents =>
+      type == TransactionType.income ? amountCents : -amountCents;
+
+  DateTime get effectiveDate => chargeDate ?? date;
 }
 
 class RecurringDto {
@@ -347,8 +360,8 @@ class RecurringDto {
   static RecurringDto fromJson(Map<String, dynamic> m) => RecurringDto(
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
-        type: enumByName(
-            TransactionType.values, m['type'] as String?, TransactionType.expense),
+        type: enumByName(TransactionType.values, m['type'] as String?,
+            TransactionType.expense),
         amountCents: m['amountCents'] as int? ?? 0,
         concept: m['concept'] as String? ?? '',
         frequency: enumByName(RecurringFrequency.values,

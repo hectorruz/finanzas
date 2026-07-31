@@ -77,7 +77,7 @@ List<MonthBucket> monthlyTotals(
   final income = <DateTime, int>{};
   final expense = <DateTime, int>{};
   for (final t in txns) {
-    final m = _firstOfMonth(t.date);
+    final m = _firstOfMonth(t.effectiveDate);
     if (m.isBefore(start) || m.isAfter(end)) continue;
     if (t.type == TransactionType.income) {
       income[m] = (income[m] ?? 0) + t.amountCents;
@@ -113,7 +113,7 @@ List<MonthBucket> monthlyTotalsBetween(
   final income = <DateTime, int>{};
   final expense = <DateTime, int>{};
   for (final t in txns) {
-    final m = _firstOfMonth(t.date);
+    final m = _firstOfMonth(t.effectiveDate);
     if (m.isBefore(start) || m.isAfter(end)) continue;
     if (t.type == TransactionType.income) {
       income[m] = (income[m] ?? 0) + t.amountCents;
@@ -156,12 +156,13 @@ PeriodSummary periodSummary(
 }) {
   var income = 0, expense = 0, count = 0;
   for (final t in txns) {
-    if (t.date.isBefore(from) || t.date.isAfter(to)) continue;
+    if (t.effectiveDate.isBefore(from) || t.effectiveDate.isAfter(to)) continue;
     count++;
     if (t.type == TransactionType.income) income += t.amountCents;
     if (t.type == TransactionType.expense) expense += t.amountCents;
   }
-  return PeriodSummary(incomeCents: income, expenseCents: expense, count: count);
+  return PeriodSummary(
+      incomeCents: income, expenseCents: expense, count: count);
 }
 
 /// Id de la categoría raíz (subiendo por `parentId`), o el propio id si no tiene
@@ -191,8 +192,8 @@ List<CategorySlice> categoryBreakdown(
   final totals = <int, int>{};
   for (final t in txns) {
     if (t.type != type) continue;
-    if (from != null && t.date.isBefore(from)) continue;
-    if (to != null && !t.date.isBefore(to)) continue;
+    if (from != null && t.effectiveDate.isBefore(from)) continue;
+    if (to != null && !t.effectiveDate.isBefore(to)) continue;
     final root = t.categoryId == null
         ? -1
         : rootCategoryId(t.categoryId!, categoriesById);
@@ -227,7 +228,7 @@ List<BalancePoint> balanceEvolution(
   final effectByDay = <DateTime, int>{};
   // Efecto total posterior a cada día lo obtenemos recorriendo hacia atrás.
   for (final t in txns) {
-    final d = _dateOnly(t.date);
+    final d = _dateOnly(t.effectiveDate);
     if (d.isBefore(start) || d.isAfter(today)) continue;
     effectByDay[d] = (effectByDay[d] ?? 0) + totalEffectCents(t);
   }
@@ -235,9 +236,12 @@ List<BalancePoint> balanceEvolution(
   // Reconstruye hacia atrás: balance al cierre de cada día.
   final points = <BalancePoint>[];
   var running = currentTotalCents;
-  for (var d = today; !d.isBefore(start); d = d.subtract(const Duration(days: 1))) {
+  for (var d = today;
+      !d.isBefore(start);
+      d = d.subtract(const Duration(days: 1))) {
     points.add(BalancePoint(d, running));
-    running -= effectByDay[d] ?? 0; // deshace el día para llegar al día anterior
+    running -=
+        effectByDay[d] ?? 0; // deshace el día para llegar al día anterior
   }
   return points.reversed.toList();
 }

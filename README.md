@@ -17,15 +17,15 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 
 | Área | Resumen |
 | --- | --- |
-| **Cuentas** | Banco, efectivo, inversión, **depósito a plazo** y **Letra del Tesoro**, con subcuentas de profundidad ilimitada, archivado y saldo inicial. Los depósitos estiman el interés **neto** (retención de IRPF del 19 %) y las letras la ganancia al vencimiento; ese rendimiento se suma al saldo del banco asociado. |
-| **Movimientos** | Ingresos, gastos y transferencias, con filtros tipo Excel, búsqueda por texto, edición en lote y detalle en hoja inferior. |
+| **Cuentas** | Banco, efectivo, inversión, **depósito a plazo** y **Letra del Tesoro**, con subcuentas de profundidad ilimitada, archivado y saldo inicial. Las cuentas bancarias pueden cobrar los gastos nuevos el siguiente día hábil; los depósitos estiman el interés **neto** y las letras la ganancia al vencimiento. |
+| **Movimientos** | Ingresos, gastos y transferencias, con filtros tipo Excel, búsqueda por texto, edición en lote y detalle en hoja inferior. Los gastos aplazados muestran por separado la fecha del gasto y la de cobro. |
 | **Categorías** | Categorías de ingreso/gasto con subcategorías de profundidad ilimitada, icono y color. |
 | **Recurrentes** | Plantillas (nómina, suscripciones…) con frecuencia × intervalo; se materializan solas al abrir la app y avisan con una **notificación local** configurable. |
 | **Tickets (OCR)** | Escaneo **on-device** con ML Kit: comercio, total y fecha con marca de confianza, memoria de correcciones comercio → categoría, detección de duplicados y copia de la foto al álbum "Finanzas" de la galería. |
 | **Pagos automáticos** | Lee en el móvil o el reloj las notificaciones de pago (Google Wallet y **cualquier app** con reglas regex propias) y **crea el gasto aunque la app esté cerrada**. |
 | **Dashboard** | Rejilla de tarjetas configurable (saldo total, saldos por cuenta, comparativa mensual, últimos movimientos, alta rápida, escanear ticket, objetivos) y **modo privacidad** (el ojo de la barra superior oculta todos los importes). |
 | **Objetivos** | Metas de ahorro con dos modos de planificación: aporto X €/mes → fecha estimada, o fijo la fecha → aporte mensual necesario. |
-| **Informes** | Informe con portada de tarjetas personalizable, evolución temporal, rankings por categoría/cuenta/concepto, medias, récords y comparativa con el periodo anterior; se exporta a **PDF** y a **Excel** (con formato condicional, autofiltro y cabecera congelada). |
+| **Informes** | Informe con portada de tarjetas personalizable, evolución temporal, rankings por categoría/cuenta/concepto, medias, récords y comparativa con el periodo anterior; se exporta a **PDF** y a **Excel**. Los gastos aplazados se imputan exclusivamente por su fecha de cobro. |
 | **Sincronización LAN** | Dos móviles (principal ↔ vinculado) se sincronizan por Wi-Fi con emparejamiento por PIN o QR. **Ningún cambio se pisa en silencio**: los conflictos los resuelve una persona en una pantalla de revisión. |
 | **Webapp de escritorio** | El propio móvil sirve una app web completa: abre `http://<ip-del-móvil>:<puerto>` desde cualquier navegador de la misma Wi-Fi. |
 | **Copias de seguridad** | Export/import JSON manual y copias automáticas a **Nextcloud** (WebDAV) o **Google Drive**, con frecuencia, retención y aviso de fallo. |

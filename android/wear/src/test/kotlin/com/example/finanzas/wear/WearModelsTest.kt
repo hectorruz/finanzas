@@ -138,6 +138,7 @@ class WearModelsTest {
                         .put("amountCents", 1234)
                         .put("concept", "Compra")
                         .put("date", "2026-07-29T00:00:00Z")
+                        .put("chargeDate", "2026-07-30T00:00:00Z")
                         .put("note", "")
                         .put("accountUuid", "account")
                         .put("accountName", "Banco")
@@ -152,6 +153,10 @@ class WearModelsTest {
         val parsed = WearJson.parseSnapshot(raw)
         assertEquals("tx", parsed.movements.single().uuid)
         assertEquals(1234L, parsed.movements.single().amountCents)
+        assertEquals(
+            Instant.parse("2026-07-30T00:00:00Z"),
+            parsed.movements.single().chargeDate,
+        )
         assertEquals(0xFF6750A4L, parsed.appearance.seedColorValue)
         assertEquals(false, parsed.appearance.dynamicColor)
         assertEquals(true, parsed.appearance.amoled)
