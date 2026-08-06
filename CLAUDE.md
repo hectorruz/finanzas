@@ -287,6 +287,13 @@ idempotente en `IsarService.open()`. Los repositorios sellan en cada `save`
 (`stampForSave`) y convierten los borrados en soft-delete; toda lectura filtra
 `deletedAt == null`.
 
+Las ocurrencias materializadas por una `RecurringRule` usan un UUID v5
+determinista derivado del UUID de la regla y del día
+(`recurring_occurrence_identity.dart`). Si el admin y el vinculado abren la app
+antes de sincronizar, ambos generan por tanto el mismo movimiento lógico y la
+fusión conserva una sola copia. `materializeDue()` comprueba además ese UUID
+antes de insertar para mantener la idempotencia ante llamadas solapadas.
+
 Motor (fase 2, `sync_engine.dart`, sin red): `SyncCodec` traduce las FKs int
 locales a uuids y de vuelta; `classifyChanges` reparte lo entrante en
 nuevos / actualizaciones limpias / conflictos; `mergeAsAdmin` aplica las

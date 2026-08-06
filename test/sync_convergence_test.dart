@@ -1,7 +1,9 @@
 import 'package:finanzas/data/models/account.dart';
+import 'package:finanzas/data/models/recurring_rule.dart';
 import 'package:finanzas/data/models/sync_peer.dart';
 import 'package:finanzas/data/models/transaction.dart';
 import 'package:finanzas/data/repositories/account_repository.dart';
+import 'package:finanzas/data/repositories/recurring_repository.dart';
 import 'package:finanzas/data/repositories/transaction_repository.dart';
 import 'package:finanzas/features/sync/model/sync_decisions.dart';
 import 'package:finanzas/features/sync/model/sync_plan.dart';
@@ -99,6 +101,46 @@ void main() {
     expect(await snapshot(admin), await snapshot(linked));
   });
 
+  test('la misma ocurrencia recurrente materializada en ambos no se duplica',
+      () async {
+    final accountId = await linkedAccounts.save(Account()..name = 'Banco');
+    final occurrence = DateTime(2030, 8, 6);
+    await RecurringRepository(linkedDb).save(
+      RecurringRule()
+        ..name = 'Alquiler'
+        ..concept = 'Alquiler'
+        ..amountCents = 85000
+        ..accountId = accountId
+        ..nextDate = occurrence,
+    );
+    await tick();
+    final w1 = DateTime.now();
+    await sync(since: epoch, newWatermark: w1);
+
+    final adminCreated =
+        await RecurringRepository(adminDb).materializeDue(occurrence);
+    final linkedCreated =
+        await RecurringRepository(linkedDb).materializeDue(occurrence);
+
+    expect(adminCreated, 1);
+    expect(linkedCreated, 1);
+    final plan = await sync(
+      since: w1,
+      newWatermark: occurrence.add(const Duration(seconds: 1)),
+    );
+
+    expect(plan.isEmpty, isTrue,
+        reason: 'ambos dispositivos generaron la misma entidad lógica');
+    final adminTransactions =
+        await adminDb.transactions.filter().deletedAtIsNull().findAll();
+    final linkedTransactions =
+        await linkedDb.transactions.filter().deletedAtIsNull().findAll();
+    expect(adminTransactions, hasLength(1));
+    expect(linkedTransactions, hasLength(1));
+    expect(adminTransactions.single.uuid, linkedTransactions.single.uuid);
+    expect(await snapshot(admin), await snapshot(linked));
+  });
+
   test('borrar en el vinculado no resucita en el admin', () async {
     final accId = await linkedAccounts.save(Account()..name = 'Banco');
     final txId = await linkedTx.save(TransactionModel()
@@ -128,7 +170,8 @@ void main() {
     expect(await snapshot(admin), await snapshot(linked));
   });
 
-  test('editar la misma cuenta en ambos → conflicto; keepLocal revierte el vinculado',
+  test(
+      'editar la misma cuenta en ambos → conflicto; keepLocal revierte el vinculado',
       () async {
     final accId = await linkedAccounts.save(Account()..name = 'Orig');
     await tick();
@@ -198,8 +241,8 @@ void main() {
     final plan = await sync(
       since: epoch,
       newWatermark: w1,
-      decide: (p) => SyncDecisions(
-          deniedUuids: p.additions.map((e) => e.uuid).toSet()),
+      decide: (p) =>
+          SyncDecisions(deniedUuids: p.additions.map((e) => e.uuid).toSet()),
     );
     expect(plan.additions, hasLength(1));
 

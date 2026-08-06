@@ -3,6 +3,7 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../core/planning/charge_date_planner.dart';
+import '../../core/planning/recurring_occurrence_identity.dart';
 import '../../core/sync/sync_stamp.dart';
 import '../models/account.dart';
 import '../models/enums.dart';
@@ -62,7 +63,22 @@ class RecurringRepository {
         while (!next.isAfter(today) && guard < 1000) {
           if (rule.endDate != null && next.isAfter(rule.endDate!)) break;
 
+          final occurrenceUuid = recurringOccurrenceUuid(
+            recurringRuleUuid: rule.uuid,
+            occurrence: next,
+          );
+          final alreadyMaterialized = await _isar.transactions
+              .filter()
+              .uuidEqualTo(occurrenceUuid)
+              .findFirst();
+          if (alreadyMaterialized != null) {
+            next = rule.advance(next);
+            guard++;
+            continue;
+          }
+
           final txn = TransactionModel()
+            ..uuid = occurrenceUuid
             ..type = rule.type
             ..amountCents = rule.amountCents
             ..concept = rule.concept.isEmpty ? rule.name : rule.concept
