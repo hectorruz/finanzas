@@ -91,7 +91,7 @@ class RecurringRepository {
             type: txn.type,
             expenseDate: txn.date,
             accountType: account?.type ?? AccountType.bank,
-            chargeExpensesNextBusinessDay:
+            chargeExpensesNextCalendarDay:
                 account?.chargeExpensesNextBusinessDay ?? false,
           );
           // Movimiento auto-creado: sellar como el resto para que entre en sync.

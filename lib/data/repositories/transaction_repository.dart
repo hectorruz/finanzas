@@ -113,7 +113,7 @@ class TransactionRepository {
       type: txn.type,
       expenseDate: txn.date,
       accountType: account?.type ?? AccountType.bank,
-      chargeExpensesNextBusinessDay:
+      chargeExpensesNextCalendarDay:
           account?.chargeExpensesNextBusinessDay ?? false,
     );
   }
@@ -168,7 +168,7 @@ class TransactionRepository {
           type: t.type,
           expenseDate: t.date,
           accountType: account?.type ?? AccountType.bank,
-          chargeExpensesNextBusinessDay:
+          chargeExpensesNextCalendarDay:
               account?.chargeExpensesNextBusinessDay ?? false,
         );
         stampForSave(t, now: now);

@@ -749,7 +749,7 @@ del banco donde está el producto.
   depósitos/letras cuyo `holdingBankId` sea esa cuenta y les suma el rendimiento
   estimado.
 
-#### Gastos bancarios con cobro el siguiente día hábil
+#### Gastos bancarios con cobro el siguiente día natural
 
 Las cuentas `bank` pueden activar `chargeExpensesNextBusinessDay`. Solo afecta
 a gastos creados mientras el ajuste está activo: se conserva `date` como fecha
@@ -759,12 +759,12 @@ calendario, analítica e informes. Activar o desactivar la cuenta **no hace
 backfill**. Al cambiar fecha, cuenta o tipo sí se recalcula; el resto de
 ediciones conserva el cobro existente.
 
-La matemática vive en `core/planning/charge_date_planner.dart`: siguiente
-lunes-viernes que no sea una fiesta nacional no sustituible común a toda España
-(incluye Viernes Santo calculado); no incorpora fiestas autonómicas, locales ni
-traslados al lunes. El saldo ignora un gasto con `chargeDate` futura hasta el
-inicio de ese día. Backup v3, sync, API web y snapshot Wear transportan el campo
-como opcional para seguir leyendo datos anteriores.
+La matemática vive en `core/planning/charge_date_planner.dart`: se usa el día
+natural inmediatamente posterior, incluidos sábados, domingos y festivos. El
+saldo ignora un gasto con `chargeDate` futura hasta el inicio de ese día. El
+identificador persistido conserva el nombre histórico
+`chargeExpensesNextBusinessDay` para que backup v3, sync, API web y snapshot
+Wear sigan siendo compatibles con datos y dispositivos anteriores.
 
 ### Objetivos (planificación de ahorro)
 

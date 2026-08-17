@@ -12,36 +12,32 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'support/test_isar.dart';
 
 void main() {
-  group('calendario hábil español', () {
-    test('avanza un día entre semana', () {
+  group('día natural siguiente', () {
+    test('avanza un día natural entre semana', () {
       expect(
-        nextSpanishBusinessDay(DateTime(2026, 7, 27)),
+        nextCalendarDay(DateTime(2026, 7, 27)),
         DateTime(2026, 7, 28),
       );
     });
 
-    test('salta fin de semana', () {
+    test('no salta el fin de semana', () {
       expect(
-        nextSpanishBusinessDay(DateTime(2026, 7, 31)),
-        DateTime(2026, 8, 3),
+        nextCalendarDay(DateTime(2026, 7, 31)),
+        DateTime(2026, 8, 1),
       );
     });
 
-    test('salta Viernes Santo y el fin de semana', () {
+    test('no salta los festivos', () {
       expect(
-        nextSpanishBusinessDay(DateTime(2026, 4, 2)),
-        DateTime(2026, 4, 6),
+        nextCalendarDay(DateTime(2026, 4, 2)),
+        DateTime(2026, 4, 3),
       );
     });
 
-    test('salta Navidad y cruza el año por Año Nuevo', () {
+    test('cruza el año aunque el día siguiente sea festivo', () {
       expect(
-        nextSpanishBusinessDay(DateTime(2026, 12, 24)),
-        DateTime(2026, 12, 28),
-      );
-      expect(
-        nextSpanishBusinessDay(DateTime(2026, 12, 31)),
-        DateTime(2027, 1, 4),
+        nextCalendarDay(DateTime(2026, 12, 31)),
+        DateTime(2027, 1, 1),
       );
     });
   });
@@ -93,7 +89,7 @@ void main() {
         ..date = DateTime(2026, 7, 31));
       expect(
         (await transactions.getById(newId))!.chargeDate,
-        DateTime(2026, 8, 3),
+        DateTime(2026, 8, 1),
       );
     });
 
@@ -112,7 +108,7 @@ void main() {
       await transactions.save(transaction);
       expect(
         (await transactions.getById(id))!.chargeDate,
-        DateTime(2026, 8, 3),
+        DateTime(2026, 8, 1),
       );
 
       transaction = (await transactions.getById(id))!;
@@ -146,11 +142,11 @@ void main() {
         ..date = DateTime(2026, 7, 31));
 
       expect(
-        await accounts.balanceCents(accountId, asOf: DateTime(2026, 8, 2)),
+        await accounts.balanceCents(accountId, asOf: DateTime(2026, 7, 31)),
         0,
       );
       expect(
-        await accounts.balanceCents(accountId, asOf: DateTime(2026, 8, 3)),
+        await accounts.balanceCents(accountId, asOf: DateTime(2026, 8, 1)),
         -750,
       );
     });
@@ -175,7 +171,7 @@ void main() {
 
       expect(july.movements, isEmpty);
       expect(july.totalExpense, 0);
-      expect(august.movements.single.effectiveDate, DateTime(2026, 8, 3));
+      expect(august.movements.single.effectiveDate, DateTime(2026, 8, 1));
       expect(august.totalExpense, 990);
     });
   });

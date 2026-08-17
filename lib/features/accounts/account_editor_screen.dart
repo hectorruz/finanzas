@@ -479,9 +479,9 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       value: _chargeExpensesNextBusinessDay,
-                      title: const Text('Cobrar gastos el siguiente día hábil'),
+                      title: const Text('Cobrar gastos el próximo día natural'),
                       subtitle: const Text(
-                        'Los gastos nuevos guardarán la fecha del gasto y la de cobro',
+                        'Se cobrarán al día siguiente, incluso en fin de semana o festivo',
                       ),
                       onChanged: (v) =>
                           setState(() => _chargeExpensesNextBusinessDay = v),

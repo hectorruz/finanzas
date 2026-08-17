@@ -17,7 +17,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 
 | Área | Resumen |
 | --- | --- |
-| **Cuentas** | Banco, efectivo, inversión, **depósito a plazo** y **Letra del Tesoro**, con subcuentas de profundidad ilimitada, archivado y saldo inicial. Las cuentas bancarias pueden cobrar los gastos nuevos el siguiente día hábil; los depósitos estiman el interés **neto** y las letras la ganancia al vencimiento. |
+| **Cuentas** | Banco, efectivo, inversión, **depósito a plazo** y **Letra del Tesoro**, con subcuentas de profundidad ilimitada, archivado y saldo inicial. Las cuentas bancarias pueden cobrar los gastos nuevos el siguiente día natural; los depósitos estiman el interés **neto** y las letras la ganancia al vencimiento. |
 | **Movimientos** | Ingresos, gastos y transferencias, con filtros tipo Excel, búsqueda por texto, edición en lote y detalle en hoja inferior. Los gastos aplazados muestran por separado la fecha del gasto y la de cobro. |
 | **Categorías** | Categorías de ingreso/gasto con subcategorías de profundidad ilimitada, icono y color. |
 | **Recurrentes** | Plantillas (nómina, suscripciones…) con frecuencia × intervalo; se materializan solas al abrir la app, sin duplicarse aunque lo hagan dos móviles vinculados, y avisan con una **notificación local** configurable. |

@@ -126,7 +126,7 @@ class PaymentIngestService {
     final candidates =
         await TransactionRepository(_isar).query(TransactionFilter(
       // La consulta filtra por fecha efectiva; ampliar el margen permite
-      // recuperar gastos cuya fecha de cobro quedó tras un fin de semana.
+      // recuperar gastos cuya fecha de cobro quedó aplazada al día siguiente.
       from: day.subtract(const Duration(days: 7)),
       to: p.date.add(const Duration(days: 7)),
     ));

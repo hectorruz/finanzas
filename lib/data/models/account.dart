@@ -48,8 +48,9 @@ class Account implements Syncable {
   /// Si suma en el cálculo del balance total del dashboard.
   bool includeInTotal = true;
 
-  /// Si los gastos nuevos se cobran el siguiente día hábil. Solo se ofrece
+  /// Si los gastos nuevos se cobran el siguiente día natural. Solo se ofrece
   /// para cuentas de tipo banco; cambiarlo no modifica gastos ya guardados.
+  /// El nombre se conserva por compatibilidad con datos y dispositivos previos.
   bool chargeExpensesNextBusinessDay = false;
 
   /// Id de la cuenta padre si es una subcuenta; `null` si es de primer nivel.

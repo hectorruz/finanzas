@@ -164,7 +164,7 @@ class _WebMovementFormState extends ConsumerState<WebMovementForm> {
       type: _type,
       expenseDate: _date,
       accountType: account.type,
-      chargeExpensesNextBusinessDay: account.chargeExpensesNextBusinessDay,
+      chargeExpensesNextCalendarDay: account.chargeExpensesNextBusinessDay,
     );
   }
 

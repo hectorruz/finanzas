@@ -450,9 +450,9 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
               if (_type == AccountType.bank)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
-                  title: const Text('Cobrar gastos el siguiente día hábil'),
+                  title: const Text('Cobrar gastos el próximo día natural'),
                   subtitle: const Text(
-                    'Los gastos nuevos conservarán las fechas de gasto y cobro',
+                    'Se cobrarán al día siguiente, incluso en fin de semana o festivo',
                   ),
                   value: _chargeExpensesNextBusinessDay,
                   onChanged: (v) =>
