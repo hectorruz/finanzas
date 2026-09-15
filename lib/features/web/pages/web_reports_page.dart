@@ -336,6 +336,27 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
               (v) => _patchConfig(config.copyWith(balance: v))),
           _sectionCheck('Ingreso por categoría', config.incomeByCategory,
               (v) => _patchConfig(config.copyWith(incomeByCategory: v))),
+          if (config.balance || config.incomeByCategory)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Wrap(
+                spacing: 12,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  const Text('Desglose de categorías'),
+                  DropdownButton<CategoryReportView>(
+                    value: config.categoryView,
+                    onChanged: (v) => v == null
+                        ? null
+                        : _patchConfig(config.copyWith(categoryView: v)),
+                    items: [
+                      for (final view in CategoryReportView.values)
+                        DropdownMenuItem(value: view, child: Text(view.label)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
           _sectionCheck('Gasto por cuenta', config.expenseByAccount,
               (v) => _patchConfig(config.copyWith(expenseByAccount: v))),
           _sectionCheck('Ingreso por cuenta', config.incomeByAccount,

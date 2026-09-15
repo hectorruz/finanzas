@@ -791,6 +791,14 @@ el móvil** y el navegador solo descarga el fichero.
   llevan ids `int64` como literales que **`dart2js` no puede representar**, así
   que cualquier import transitivo de Isar rompe `flutter build web`. Si añades
   opciones al informe, van en `report_config.dart`.
+- **Desglose de categorías**: `CategoryReportView` se comparte entre móvil y
+  webapp. Las tablas PDF/Excel pueden mostrar las categorías principales, cada
+  categoría asignada con su ruta, solo las subcategorías (los importes directos
+  aparecen como «Sin subcategoría») o el principal con sus hijas y subtotal.
+  `report_category_breakdown.dart` agrupa en céntimos; la portada y la tarta
+  usan solo totales principales. En Excel, el total de las tablas de categoría
+  es el importe real del periodo, porque sumar padres e hijas lo duplicaría.
+  El filtro de una categoría principal incluye sus descendientes.
 - **Portada personalizable**: `kReportCoverCatalog` (`report_cover_cards.dart`)
   es el catálogo de tarjetas (kpi / chart / block) y `kDefaultReportCoverCards`
   (en `report_config.dart`, sin dependencia de Material) el valor por defecto —

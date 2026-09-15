@@ -86,6 +86,15 @@ class _W {
     r.cellStyle.hAlign = HAlignType.right;
     row++;
   }
+
+  /// En el árbol de categorías hay subtotales: SUM duplicaría los importes.
+  void fixedTotal(String label, int cents) {
+    final l = _cell(1)..setText(label);
+    l.cellStyle.bold = true;
+    _money(2, cents);
+    _cell(2).cellStyle.bold = true;
+    row++;
+  }
 }
 
 String _colLetter(int col) {
@@ -259,15 +268,14 @@ Future<File> buildReportExcel(ReportData data) async {
       _signColors(s, first, w.row - 1, 2);
       w.blank();
     }
-    if (data.categoryExpenses.isNotEmpty) {
+    if (data.categoryExpenseTable.isNotEmpty) {
       w.title('Gasto por categoría');
       w.header(const ['Categoría', 'Gasto', '%']);
-      final first = w.row;
-      for (final c in data.categoryExpenses) {
+      for (final c in data.categoryExpenseTable) {
         w.labelAmount(c.label, c.cents,
             total: data.totalExpense, pct: o.showPercentages);
       }
-      w.totalRow('Total', 2, first, w.row - 1);
+      w.fixedTotal('Total', data.totalExpense);
     }
     s.getRangeByIndex(1, 1).columnWidth = 28;
     s.getRangeByIndex(1, 2).columnWidth = 16;
@@ -284,7 +292,7 @@ Future<File> buildReportExcel(ReportData data) async {
     final w = _W(s);
 
     void amountTable(String header, List<LabeledAmount> items, int total,
-        String firstColHead) {
+        String firstColHead, {bool category = false}) {
       if (items.isEmpty) return;
       w.title(header);
       w.header([firstColHead, 'Importe', if (o.showPercentages) '%']);
@@ -292,13 +300,17 @@ Future<File> buildReportExcel(ReportData data) async {
       for (final e in items) {
         w.labelAmount(e.label, e.cents, total: total, pct: o.showPercentages);
       }
-      w.totalRow('Total', 2, first, w.row - 1);
+      if (category) {
+        w.fixedTotal('Total', total);
+      } else {
+        w.totalRow('Total', 2, first, w.row - 1);
+      }
       w.blank();
     }
 
     if (o.incomeByCategory) {
-      amountTable('Ingreso por categoría', data.categoryIncomes,
-          data.totalIncome, 'Categoría');
+      amountTable('Ingreso por categoría', data.categoryIncomeTable,
+          data.totalIncome, 'Categoría', category: true);
     }
     if (o.expenseByAccount) {
       amountTable('Gasto por cuenta', data.expenseByAccount, data.totalExpense,

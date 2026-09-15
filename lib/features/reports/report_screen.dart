@@ -138,6 +138,21 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 c.balance, (v) => _update(c.copyWith(balance: v))),
             _sectionTile('Ingreso por categoría', 'De dónde vienen tus ingresos',
                 c.incomeByCategory, (v) => _update(c.copyWith(incomeByCategory: v))),
+            if (c.balance || c.incomeByCategory)
+              ListTile(
+                title: const Text('Desglose de categorías'),
+                subtitle: const Text('Para gasto e ingreso por categoría'),
+                trailing: DropdownButton<CategoryReportView>(
+                  value: c.categoryView,
+                  onChanged: (v) => v == null
+                      ? null
+                      : _update(c.copyWith(categoryView: v)),
+                  items: [
+                    for (final view in CategoryReportView.values)
+                      DropdownMenuItem(value: view, child: Text(view.label)),
+                  ],
+                ),
+              ),
             _sectionTile('Gasto por cuenta', 'Cuánto gastas desde cada cuenta',
                 c.expenseByAccount, (v) => _update(c.copyWith(expenseByAccount: v))),
             _sectionTile('Ingreso por cuenta', 'Cuánto ingresas en cada cuenta',

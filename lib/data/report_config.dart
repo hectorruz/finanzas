@@ -36,6 +36,18 @@ enum ReportFlow { income, expense, both }
 /// Orden de las tablas de importes (categorías, cuentas, conceptos).
 enum AmountSort { desc, asc }
 
+/// Nivel de detalle de las tablas de ingresos y gastos por categoría.
+enum CategoryReportView { detailed, main, subcategories, tree }
+
+extension CategoryReportViewLabel on CategoryReportView {
+  String get label => switch (this) {
+        CategoryReportView.detailed => 'Todo junto',
+        CategoryReportView.main => 'Solo principales',
+        CategoryReportView.subcategories => 'Solo subcategorías',
+        CategoryReportView.tree => 'Principal y desglose',
+      };
+}
+
 /// Orden del listado de movimientos.
 enum MovementSort { dateDesc, dateAsc, amountDesc, amountAsc }
 
@@ -99,6 +111,7 @@ class ReportOptions {
     this.flow = ReportFlow.both,
     this.granularity = EvolutionGranularity.monthly,
     this.amountSort = AmountSort.desc,
+    this.categoryView = CategoryReportView.detailed,
     this.movementSort = MovementSort.dateAsc,
     this.accountIds = const [],
     this.categoryIds = const [],
@@ -128,6 +141,7 @@ class ReportOptions {
   final EvolutionGranularity granularity;
 
   final AmountSort amountSort;
+  final CategoryReportView categoryView;
   final MovementSort movementSort;
 
   /// Filtro de cuentas (vacío = todas).
@@ -193,6 +207,7 @@ class ReportConfig {
     this.flow = ReportFlow.both,
     this.granularity = EvolutionGranularity.monthly,
     this.amountSort = AmountSort.desc,
+    this.categoryView = CategoryReportView.detailed,
     this.movementSort = MovementSort.dateAsc,
     this.accountIds = const [],
     this.categoryIds = const [],
@@ -217,6 +232,7 @@ class ReportConfig {
   final ReportFlow flow;
   final EvolutionGranularity granularity;
   final AmountSort amountSort;
+  final CategoryReportView categoryView;
   final MovementSort movementSort;
   final List<int> accountIds;
   final List<int> categoryIds;
@@ -241,6 +257,7 @@ class ReportConfig {
     ReportFlow? flow,
     EvolutionGranularity? granularity,
     AmountSort? amountSort,
+    CategoryReportView? categoryView,
     MovementSort? movementSort,
     List<int>? accountIds,
     List<int>? categoryIds,
@@ -265,6 +282,7 @@ class ReportConfig {
         flow: flow ?? this.flow,
         granularity: granularity ?? this.granularity,
         amountSort: amountSort ?? this.amountSort,
+        categoryView: categoryView ?? this.categoryView,
         movementSort: movementSort ?? this.movementSort,
         accountIds: accountIds ?? this.accountIds,
         categoryIds: categoryIds ?? this.categoryIds,
@@ -294,6 +312,7 @@ class ReportConfig {
         flow: flow,
         granularity: granularity,
         amountSort: amountSort,
+        categoryView: categoryView,
         movementSort: movementSort,
         accountIds: accountIds,
         categoryIds: categoryIds,
@@ -319,6 +338,7 @@ class ReportConfig {
         'flow': flow.name,
         'granularity': granularity.name,
         'amountSort': amountSort.name,
+        'categoryView': categoryView.name,
         'movementSort': movementSort.name,
         'accountIds': accountIds,
         'categoryIds': categoryIds,
@@ -362,6 +382,8 @@ class ReportConfig {
             m['granularity'] as String?, EvolutionGranularity.monthly),
         amountSort: enumByName(
             AmountSort.values, m['amountSort'] as String?, AmountSort.desc),
+        categoryView: enumByName(CategoryReportView.values,
+            m['categoryView'] as String?, CategoryReportView.detailed),
         movementSort: enumByName(MovementSort.values,
             m['movementSort'] as String?, MovementSort.dateAsc),
         accountIds: ids('accountIds'),

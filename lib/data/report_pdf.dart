@@ -101,10 +101,10 @@ Future<File> buildReportPdf(ReportData data) async {
       sections.add(
           _amountTable('Cuenta', data.accountBalances, null, showPct: false));
     }
-    if (data.categoryExpenses.isNotEmpty) {
+    if (data.categoryExpenseTable.isNotEmpty) {
       sections.add(_subheading('Gasto por categoría'));
       sections.add(_amountTable(
-          'Categoría', data.categoryExpenses, data.totalExpense,
+          'Categoría', data.categoryExpenseTable, data.totalExpense,
           showPct: o.showPercentages));
     }
     // Si no hay portada, la tarta va aquí.
@@ -115,10 +115,10 @@ Future<File> buildReportPdf(ReportData data) async {
     sections.add(pw.SizedBox(height: 18));
   }
 
-  if (o.incomeByCategory && data.categoryIncomes.isNotEmpty) {
+  if (o.incomeByCategory && data.categoryIncomeTable.isNotEmpty) {
     sections.add(_sectionTitle('Ingreso por categoría'));
     sections.add(_amountTable(
-        'Categoría', data.categoryIncomes, data.totalIncome,
+        'Categoría', data.categoryIncomeTable, data.totalIncome,
         showPct: o.showPercentages));
     sections.add(pw.SizedBox(height: 18));
   }

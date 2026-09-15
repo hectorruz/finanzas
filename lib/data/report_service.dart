@@ -9,6 +9,7 @@ import 'models/enums.dart';
 import 'models/transaction.dart';
 import 'repositories/account_repository.dart';
 import 'report_config.dart';
+import 'report_category_breakdown.dart';
 
 export 'report_config.dart';
 
@@ -67,6 +68,8 @@ class ReportData {
     required this.accountBalances,
     required this.categoryExpenses,
     required this.categoryIncomes,
+    this.categoryExpenseLines = const [],
+    this.categoryIncomeLines = const [],
     required this.expenseByAccount,
     required this.incomeByAccount,
     required this.accountUsage,
@@ -101,6 +104,25 @@ class ReportData {
 
   /// Ingreso por categoría en el rango.
   final List<LabeledAmount> categoryIncomes;
+
+  /// Filas de detalle elegidas para las tablas; la portada usa los importes
+  /// independientes de [categoryExpenses] para evitar duplicar subtotales.
+  final List<ReportCategoryLine> categoryExpenseLines;
+  final List<ReportCategoryLine> categoryIncomeLines;
+
+  List<LabeledAmount> get categoryExpenseTable =>
+      _categoryTable(categoryExpenseLines, categoryExpenses);
+  List<LabeledAmount> get categoryIncomeTable =>
+      _categoryTable(categoryIncomeLines, categoryIncomes);
+
+  static List<LabeledAmount> _categoryTable(
+      List<ReportCategoryLine> lines, List<LabeledAmount> fallback) =>
+      lines.isEmpty
+          ? fallback
+          : [
+              for (final line in lines)
+                (label: '${'  ' * line.depth}${line.label}', cents: line.cents),
+            ];
 
   /// Gasto por cuenta en el rango (transferencias excluidas).
   final List<LabeledAmount> expenseByAccount;
@@ -206,6 +228,10 @@ class ReportService {
     final categoryNames = {
       for (final c in categories) c.id: categoryFullName(c.id, categoriesById)
     };
+    final reportCategories = {
+      for (final c in categories)
+        c.id: (name: c.name, parentId: c.parentId),
+    };
 
     // Cuentas a listar en saldos/análisis por cuenta.
     final listedAccounts = allAccounts
@@ -268,18 +294,24 @@ class ReportService {
           .add((label: a.name, cents: await accountRepo.balanceCents(a.id)));
     }
 
-    String catLabel(int? id) =>
-        id == null ? 'Sin categoría' : (categoryNames[id] ?? 'Categoría #$id');
     String accLabel(int id) => accountNames[id] ?? 'Cuenta #$id';
 
-    final categoryExpenses = _sortedLabeled(
-        expenseByCat.entries
-            .map((e) => (label: catLabel(e.key), cents: e.value)),
-        o.amountSort);
-    final categoryIncomes = _sortedLabeled(
-        incomeByCat.entries
-            .map((e) => (label: catLabel(e.key), cents: e.value)),
-        o.amountSort);
+    // La portada y sus gráficos usan categorías principales sin duplicar
+    // importes; las tablas usan las filas de la vista elegida.
+    final categoryExpenses = [
+      for (final e in categoryReportLines(expenseByCat, reportCategories,
+          CategoryReportView.main, o.amountSort))
+        (label: e.label, cents: e.cents),
+    ];
+    final categoryIncomes = [
+      for (final e in categoryReportLines(incomeByCat, reportCategories,
+          CategoryReportView.main, o.amountSort))
+        (label: e.label, cents: e.cents),
+    ];
+    final categoryExpenseLines = categoryReportLines(
+        expenseByCat, reportCategories, o.categoryView, o.amountSort);
+    final categoryIncomeLines = categoryReportLines(
+        incomeByCat, reportCategories, o.categoryView, o.amountSort);
     final expenseByAccount = _sortedLabeled(
         expenseByAcc.entries
             .map((e) => (label: accLabel(e.key), cents: e.value)),
@@ -356,6 +388,8 @@ class ReportService {
       accountBalances: accountBalances,
       categoryExpenses: categoryExpenses,
       categoryIncomes: categoryIncomes,
+      categoryExpenseLines: categoryExpenseLines,
+      categoryIncomeLines: categoryIncomeLines,
       expenseByAccount: expenseByAccount,
       incomeByAccount: incomeByAccount,
       accountUsage: accountUsage,
@@ -372,6 +406,14 @@ class ReportService {
   /// ordenados según [ReportOptions.movementSort].
   Future<List<TransactionModel>> _query(
       DateTime from, DateTime to, ReportOptions o) async {
+    // Seleccionar una categoría principal incluye también sus descendientes.
+    final parentById = o.categoryIds.isEmpty
+        ? <int, int?>{}
+        : {
+            for (final c in await _isar.categories.where().findAll())
+              c.id: c.parentId,
+          };
+    final selectedCategories = o.categoryIds.toSet();
     final txns = (await _isar.transactions.filter().deletedAtIsNull().findAll())
         .where((t) =>
             !t.effectiveDate.isBefore(from) && !t.effectiveDate.isAfter(to))
@@ -380,9 +422,8 @@ class ReportService {
             o.accountIds.isEmpty ||
             o.accountIds.contains(t.accountId) ||
             (t.toAccountId != null && o.accountIds.contains(t.toAccountId)))
-        .where((t) =>
-            o.categoryIds.isEmpty ||
-            (t.categoryId != null && o.categoryIds.contains(t.categoryId)))
+        .where((t) => categoryMatchesSelection(
+            t.categoryId, selectedCategories, parentById))
         .toList();
     _sortMovements(txns, o.movementSort);
     return txns;
