@@ -51,7 +51,7 @@ void main() {
 
   test('la configuración antigua mantiene el detalle y la nueva persiste', () {
     expect(ReportConfig.decode('{}').categoryView, CategoryReportView.detailed);
-    final config = const ReportConfig(categoryView: CategoryReportView.tree);
+    const config = ReportConfig(categoryView: CategoryReportView.tree);
     expect(ReportConfig.decode(config.encode()).categoryView,
         CategoryReportView.tree);
   });
