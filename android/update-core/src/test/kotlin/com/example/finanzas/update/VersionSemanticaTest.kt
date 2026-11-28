@@ -35,6 +35,7 @@ class VersionSemanticaTest {
                     false,
                     false,
                     listOf(asset("finanzas-v1.9.10.apk"), asset("finanzas-wear-v1.9.10.apk")),
+                    notas = "- Cambios de la versión estable",
                 ),
                 ReleaseGithub(
                     "v2.0.0",
@@ -45,6 +46,19 @@ class VersionSemanticaTest {
             ),
         )
         assertEquals(VersionSemantica(1, 9, 10), selected?.version)
+        assertEquals("- Cambios de la versión estable", selected?.notas)
+    }
+
+    @Test
+    fun `lee las notas de GitHub y acepta releases sin notas`() {
+        val releases = ClienteReleasesGithub.parsear(
+            """[
+              {"tag_name":"v1.2.0","body":"- Cambios de la versión"},
+              {"tag_name":"v1.1.0","body":null},
+              {"tag_name":"v1.0.0"}
+            ]""",
+        )
+        assertEquals(listOf("- Cambios de la versión", "", ""), releases.map { it.notas })
     }
 
     @Test
@@ -78,38 +92,20 @@ class VersionSemanticaTest {
     }
 
     @Test
-    fun `deduplica una versión pendiente y reintenta después de un error`() {
-        val version = VersionSemantica(1, 0, 1)
-        assertTrue(
-            !MotorEstadoActualizacion.debeEncolar(
-                "1.0.1",
-                version,
-                "esperando_wifi",
-            ),
-        )
-        assertTrue(MotorEstadoActualizacion.debeEncolar("1.0.1", version, "error"))
-        assertTrue(MotorEstadoActualizacion.debeEncolar("1.0.0", version, "lista"))
-    }
-
-    @Test
-    fun `reconstruye espera wifi descarga y fallo desde DownloadManager`() {
+    fun `reconstruye la fase del apk móvil sin darlo por verificado`() {
         assertEquals(
             "esperando_wifi",
-            MotorEstadoActualizacion.faseDescargas(
-                listOf(EstadoDescarga.PENDIENTE, EstadoDescarga.PENDIENTE),
-            ),
+            MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.PENDIENTE),
         )
         assertEquals(
             "descargando",
-            MotorEstadoActualizacion.faseDescargas(
-                listOf(EstadoDescarga.COMPLETA, EstadoDescarga.EN_CURSO),
-            ),
+            MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.EN_CURSO),
         )
         assertEquals(
             "error",
-            MotorEstadoActualizacion.faseDescargas(
-                listOf(EstadoDescarga.ERROR, EstadoDescarga.PENDIENTE),
-            ),
+            MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.ERROR),
         )
+        assertEquals("descargando", MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.COMPLETA))
+        assertEquals("error", MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.AUSENTE))
     }
 }

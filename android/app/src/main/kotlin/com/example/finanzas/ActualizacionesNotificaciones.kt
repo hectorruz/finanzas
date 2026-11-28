@@ -10,7 +10,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import com.example.finanzas.update.InstalarActualizacionActivity
 
 object ActualizacionesNotificaciones {
     const val ID_ESTADO = 820_000_000
@@ -26,7 +25,7 @@ object ActualizacionesNotificaciones {
             context,
             ID_ESTADO,
             "Actualización v$version disponible",
-            "Se descargará automáticamente cuando haya Wi-Fi.",
+            "Toca para ver los cambios y decidir cuándo actualizar.",
             PendingIntent.getActivity(
                 context,
                 ID_ESTADO,
@@ -36,10 +35,10 @@ object ActualizacionesNotificaciones {
         )
     }
 
-    fun lista(context: Context, version: String, path: String) {
+    fun lista(context: Context, version: String) {
         cancelar(context, ID_ESTADO)
-        val intent = Intent(context, InstalarActualizacionActivity::class.java).apply {
-            putExtra(InstalarActualizacionActivity.EXTRA_RUTA, path)
+        val intent = Intent(context, MainActivity::class.java).apply {
+            putExtra(MainActivity.EXTRA_ABRIR_ACTUALIZACIONES, true)
         }
         mostrar(
             context,

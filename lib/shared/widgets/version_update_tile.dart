@@ -1,132 +1,63 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/platform/app_updates.dart';
+import '../../features/updates/aviso_actualizacion.dart';
+import '../../features/updates/control_actualizaciones.dart';
 
-typedef CargarEstadoActualizacion = Future<AppUpdateStatus> Function();
-typedef AbrirActualizacion = Future<bool> Function();
-
-/// Pie de Ajustes que refleja el estado nativo incluso si las notificaciones
-/// están desactivadas.
-class VersionUpdateTile extends StatefulWidget {
-  const VersionUpdateTile({
-    super.key,
-    this.cargarEstado,
-    this.buscarAhora,
-    this.instalar,
-  });
-
-  final CargarEstadoActualizacion? cargarEstado;
-  final CargarEstadoActualizacion? buscarAhora;
-  final AbrirActualizacion? instalar;
+/// El estado de Android también está disponible sin permiso de notificaciones.
+class VersionUpdateTile extends ConsumerWidget {
+  const VersionUpdateTile({super.key});
 
   @override
-  State<VersionUpdateTile> createState() => _VersionUpdateTileState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    final control = ref.watch(controlActualizacionesProvider);
+    final estado = control.estado;
+    final version = estado?.installedVersion;
+    final verActualizacion = estado?.availableVersion != null;
+    final detalle = [
+      _estadoVisible(estado),
+      if (control.error case final error?) error,
+      if (estado?.errorComprobacion case final error?)
+        'Última búsqueda: $error',
+      if (estado?.errorWear case final error?) error,
+    ].join('\n');
 
-class _VersionUpdateTileState extends State<VersionUpdateTile> {
-  AppUpdateStatus? _status;
-  Object? _error;
-  bool _checking = false;
+    void verCambios() => mostrarActualizacion(context, control);
 
-  CargarEstadoActualizacion get _cargar =>
-      widget.cargarEstado ?? AppUpdates.status;
-  CargarEstadoActualizacion get _buscar =>
-      widget.buscarAhora ?? AppUpdates.checkNow;
-  AbrirActualizacion get _instalar =>
-      widget.instalar ?? AppUpdates.installPending;
-
-  @override
-  void initState() {
-    super.initState();
-    _load();
-  }
-
-  Future<void> _load() async {
-    try {
-      final status = await _cargar();
-      if (mounted) {
-        setState(() {
-          _status = status;
-          _error = null;
-        });
-      }
-    } catch (error) {
-      if (mounted) setState(() => _error = error);
-    }
-  }
-
-  Future<void> _check() async {
-    setState(() {
-      _checking = true;
-      _error = null;
-    });
-    try {
-      final status = await _buscar();
-      if (mounted) setState(() => _status = status);
-    } catch (error) {
-      if (mounted) setState(() => _error = error);
-    } finally {
-      if (mounted) setState(() => _checking = false);
-    }
-  }
-
-  Future<void> _install() async {
-    final opened = await _instalar();
-    if (!opened && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('El APK verificado ya no está disponible.'),
-        ),
-      );
-      await _load();
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final status = _status;
-    final version = status?.installedVersion ?? '1.0.0';
-    final detail = _error == null
-        ? _statusText(status)
-        : 'No se pudo leer el estado: $_error';
     return ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 24),
       leading: const Icon(Icons.system_update_outlined),
-      title: Text('Finanzas · v$version'),
-      subtitle: Text(detail),
-      onTap:
-          status?.canInstall == true ? _install : (_checking ? null : _check),
-      trailing: _checking
+      title: Text(version == null ? 'Finanzas' : 'Finanzas · v$version'),
+      subtitle: Text(detalle),
+      onTap: verActualizacion && !control.ocupado ? verCambios : null,
+      trailing: control.buscando
           ? const SizedBox.square(
               dimension: 22,
               child: CircularProgressIndicator(strokeWidth: 2),
             )
-          : status?.canInstall == true
-              ? FilledButton.tonal(
-                  onPressed: _install,
-                  child: const Text('Instalar'),
-                )
-              : TextButton.icon(
-                  onPressed: _check,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Buscar ahora'),
-                ),
+          : TextButton(
+              onPressed: control.ocupado ? null : control.buscar,
+              child: const Text('Buscar ahora'),
+            ),
     );
   }
 
-  String _statusText(AppUpdateStatus? status) {
-    if (status == null) return 'Consultando versión…';
-    final checked = status.lastCheckedAt == null
+  String _estadoVisible(AppUpdateStatus? estado) {
+    if (estado == null) return 'Consultando versión…';
+    final version = estado.availableVersion;
+    final fecha = estado.lastCheckedAt == null
         ? ''
-        : ' · ${DateFormat('d MMM, HH:mm', 'es_ES').format(status.lastCheckedAt!)}';
-    return switch (status.phase) {
-      'esperando_wifi' =>
-        'v${status.availableVersion} disponible; esperando Wi-Fi$checked',
-      'descargando' => 'Descargando v${status.availableVersion}$checked',
-      'lista' => 'v${status.availableVersion} lista para instalar$checked',
-      'error' => '${status.message ?? 'Falló la actualización'}$checked',
-      _ => '${status.message ?? 'Finanzas está actualizada'}$checked',
+        : ' · ${DateFormat('d MMM, HH:mm', 'es_ES').format(estado.lastCheckedAt!)}';
+    final descripcion = switch (estado.phase) {
+      'disponible' => 'v$version disponible · Ver cambios',
+      'esperando_wifi' => 'v$version esperando Wi-Fi · Ver cambios',
+      'descargando' => 'Descargando v$version · Ver cambios',
+      'lista' => 'v$version lista para instalar · Ver cambios',
+      'error' => estado.message ?? 'Falló la actualización',
+      _ => estado.message ?? 'Finanzas está actualizada',
     };
+    return '$descripcion$fecha';
   }
 }

@@ -1,0 +1,55 @@
+# Registro de cambios
+
+## Sin publicar
+
+- Finanzas muestra un aviso con los cambios antes de descargar la actualización del móvil. Puedes actualizar por Wi-Fi o pedir otro aviso en 24 horas.
+- Las notas siguen visibles durante la descarga. Puedes consultar todas las versiones desde Ajustes, también en la webapp de escritorio.
+
+## v1.2.4
+
+- Los informes muestran desgloses por categorías y subcategorías.
+
+## v1.2.3
+
+- Los gastos con cargo diferido se descuentan el día natural siguiente, incluidos los fines de semana.
+
+## v1.2.2
+
+- La sincronización evita duplicar los gastos generados por movimientos recurrentes.
+
+## v1.2.1
+
+- La comprobación diaria de actualizaciones se ejecuta aunque Android adelante unos minutos el trabajo programado.
+
+## v1.2.0
+
+- Las cuentas pueden descontar los gastos el siguiente día hábil.
+
+## v1.1.1
+
+- Se corrigió la configuración de Google Drive para conectar las copias de seguridad.
+
+## v1.1.0
+
+- La compañera de Wear OS puede capturar notificaciones de pago del reloj y enviarlas al móvil.
+
+## v1.0.0
+
+- Se añadió la app de Wear OS para registrar movimientos desde el reloj y la búsqueda de actualizaciones firmadas para ambos dispositivos.
+- Se añadió la sincronización entre móviles por Wi-Fi local y una webapp de escritorio servida desde el teléfono.
+- Se ampliaron los informes PDF y Excel y se añadió la automatización de movimientos recurrentes, la lectura de pagos y las copias en la nube.
+- Se añadieron los depósitos y las Letras del Tesoro, además de mejoras en el escaneo de tickets y en el acceso rápido.
+
+## v0.1.2
+
+- Se corrigió la compilación en Android al actualizar el SDK del proyecto.
+
+## v0.1.1
+
+- Se añadieron las cuentas de inversión, el saldo inicial a cero, un inicio interactivo y la navegación por deslizamiento.
+
+## v0.1.0
+
+- Se añadieron subcuentas y subcategorías anidadas.
+- La aplicación permite registrar ingresos, gastos y transferencias, gestionar tickets y generar informes PDF y Excel.
+- Se incorporaron el bloqueo por credencial del dispositivo, la privacidad de importes, los objetivos y el alta rápida.

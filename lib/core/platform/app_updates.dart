@@ -1,7 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 
-/// Estado persistido por el actualizador nativo. La descarga, JobScheduler y el
-/// instalador viven en Android para seguir funcionando con Flutter cerrado.
+/// La descarga y el instalador viven en Android y sobreviven al cierre de Flutter.
 class AppUpdateStatus {
   const AppUpdateStatus({
     required this.installedVersion,
@@ -10,6 +11,12 @@ class AppUpdateStatus {
     this.lastCheckedAt,
     this.message,
     this.pendingPath,
+    this.notas,
+    this.pospuestaHasta,
+    this.errorComprobacion,
+    this.errorWear,
+    this.puedeDescargar = false,
+    this.abrirActualizaciones = false,
   });
 
   final String installedVersion;
@@ -18,19 +25,42 @@ class AppUpdateStatus {
   final DateTime? lastCheckedAt;
   final String? message;
   final String? pendingPath;
+  final String? notas;
+  final DateTime? pospuestaHasta;
+  final String? errorComprobacion;
+  final String? errorWear;
+  final bool puedeDescargar;
+  final bool abrirActualizaciones;
 
   bool get canInstall => pendingPath?.isNotEmpty == true;
+  bool get descargando => phase == 'esperando_wifi' || phase == 'descargando';
+  bool get ofreceActualizacion =>
+      availableVersion != null && (phase == 'disponible' || canInstall);
+
+  bool avisoPendiente(DateTime ahora) =>
+      ofreceActualizacion && !(pospuestaHasta?.isAfter(ahora) ?? false);
 
   factory AppUpdateStatus.fromMap(Map<Object?, Object?> map) {
-    final millis = map['ultimaComprobacion'] as int?;
+    DateTime? fecha(String clave) {
+      final millis = map[clave] as int?;
+      return millis == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(millis);
+    }
+
     return AppUpdateStatus(
       installedVersion: map['versionInstalada'] as String? ?? '1.0.0',
       phase: map['fase'] as String? ?? 'actualizada',
       availableVersion: map['versionDisponible'] as String?,
-      lastCheckedAt:
-          millis == null ? null : DateTime.fromMillisecondsSinceEpoch(millis),
+      lastCheckedAt: fecha('ultimaComprobacion'),
       message: map['mensaje'] as String?,
       pendingPath: map['rutaPendiente'] as String?,
+      notas: map['notas'] as String?,
+      pospuestaHasta: fecha('pospuestaHasta'),
+      errorComprobacion: map['errorComprobacion'] as String?,
+      errorWear: map['errorWear'] as String?,
+      puedeDescargar: map['puedeDescargar'] == true,
+      abrirActualizaciones: map['abrirActualizaciones'] == true,
     );
   }
 }
@@ -38,16 +68,33 @@ class AppUpdateStatus {
 class AppUpdates {
   static const _channel = MethodChannel('com.example.finanzas/updates');
 
-  static Future<AppUpdateStatus> status() async {
-    final raw = await _channel.invokeMapMethod<Object?, Object?>('getStatus');
-    return AppUpdateStatus.fromMap(raw ?? const {});
+  Stream<void> cambios() {
+    late final StreamController<void> eventos;
+    eventos = StreamController<void>(
+      onListen: () => _channel.setMethodCallHandler((call) async {
+        if (call.method == 'estadoCambiado') eventos.add(null);
+      }),
+      onCancel: () => _channel.setMethodCallHandler(null),
+    );
+    return eventos.stream;
   }
 
-  static Future<AppUpdateStatus> checkNow() async {
-    final raw = await _channel.invokeMapMethod<Object?, Object?>('checkNow');
+  Future<AppUpdateStatus> status() => _estado('getStatus');
+
+  Future<AppUpdateStatus> checkNow() => _estado('checkNow');
+
+  Future<AppUpdateStatus> descargar(String version) =>
+      _estado('download', version);
+
+  Future<AppUpdateStatus> posponer(String version) =>
+      _estado('remindLater', version);
+
+  Future<bool> installPending(String version) async =>
+      await _channel.invokeMethod<bool>('installPending', version) ?? false;
+
+  Future<AppUpdateStatus> _estado(String metodo, [String? version]) async {
+    final raw =
+        await _channel.invokeMapMethod<Object?, Object?>(metodo, version);
     return AppUpdateStatus.fromMap(raw ?? const {});
   }
-
-  static Future<bool> installPending() async =>
-      await _channel.invokeMethod<bool>('installPending') ?? false;
 }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../updates/historial_cambios_screen.dart';
 import '../web_dashboard_cards.dart';
 import '../web_providers.dart';
 import '../web_session.dart';
@@ -232,6 +233,18 @@ class WebSettingsPage extends ConsumerWidget {
                       ),
                     ),
                   ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              WebCard(
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.history),
+                  title: const Text('Registro de cambios'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => const HistorialCambiosScreen()),
+                  ),
                 ),
               ),
             ],

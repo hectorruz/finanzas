@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -20,6 +19,7 @@ import '../../features/settings/server_settings_screen.dart';
 import '../../features/settings/webapp_settings_screen.dart';
 import '../../features/sync/sync_review_screen.dart';
 import '../../features/sync/sync_screen.dart';
+import '../../features/updates/historial_cambios_screen.dart';
 
 /// Rutas con nombre de la app.
 class Routes {
@@ -40,6 +40,7 @@ class Routes {
   static const webapp = '/settings/webapp';
   static const paymentReader = '/settings/payments';
   static const backup = '/settings/backup';
+  static const changelog = '/settings/changelog';
 }
 
 final routerProvider = Provider<GoRouter>((ref) {
@@ -130,6 +131,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: Routes.backup,
         builder: (_, __) => const BackupSettingsScreen(),
+      ),
+      GoRoute(
+        path: Routes.changelog,
+        builder: (_, __) => const HistorialCambiosScreen(),
       ),
     ],
   );

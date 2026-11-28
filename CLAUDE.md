@@ -247,22 +247,30 @@ en ambos dispositivos no crea dos gastos.
 
 El núcleo Kotlin compartido `android/update-core/` implementa SemVer estable, selección
 de releases, digest SHA-256, inspección del APK, comparación de certificado/form factor
-y el salto controlado al instalador del sistema. El estado vive en SharedPreferences,
-no en Isar: es local, no se sincroniza ni entra en el backup. Flutter solo consulta ese
-estado por `com.example.finanzas/updates` para mostrar la versión real, buscar ahora y
-abrir un APK ya verificado.
+y el salto controlado al instalador del sistema. El estado, las notas de la versión
+disponible y el recordatorio viven en SharedPreferences locales. Flutter usa
+`com.example.finanzas/updates` para consultar el estado, solicitar una búsqueda,
+aceptar la descarga, posponer el aviso o abrir un APK ya verificado.
 
 En móvil, `JobScheduler` hace una comprobación inexacta cada 24 h incluso sin interfaz
 y la reanudación de la app cubre oportunistamente cualquier retraso del sistema. El job
 programado consulta siempre: no vuelve a aplicar la cadencia porque Android puede
 adelantarlo unos minutos y eso haría que se saltase un día. Tras `force-stop`, Android no
-reanuda jobs hasta abrir la app. Los fallos reintentan tras 6 h. Cuando encuentra una
-versión posterior avisa inmediatamente. `DownloadManager` recibe ambos APK con
-restricción Wi-Fi y conserva la descarga
-entre procesos/reinicios. Solo se aceptan assets exactos
+reanuda jobs hasta abrir la app. Los fallos de comprobación reintentan tras 6 h.
+Al encontrar una versión posterior, Android notifica y el móvil muestra un aviso
+con sus cambios. **Recordar más tarde** aplaza el aviso de esa versión 24 h.
+**Actualizar** encola ambos APK en `DownloadManager` con restricción Wi-Fi.
+La descarga persiste entre procesos y reinicios, y el diálogo conserva las notas
+al esperar Wi-Fi, durante la descarga y hasta que el APK móvil está verificado.
+El estado y el acceso al diálogo también están en Ajustes. Solo se aceptan assets exactos
 `finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk` con digest de GitHub, paquete
 `com.example.finanzas`, versión superior y el certificado instalado. Notificaciones:
 estado `820000000`, lista `820000001`, error `820000002`.
+
+`CHANGELOG.md` es la fuente del Registro de cambios de Ajustes en el móvil y en
+la webapp. Antes de publicar una versión, añade allí su sección `## vX.Y.Z` con
+viñetas. El workflow extrae esa sección para el cuerpo de la GitHub Release y
+el actualizador lee ese cuerpo para mostrar los cambios antes de instalar.
 
 El APK Wear validado se publica como Asset persistente en
 `/finanzas/wear/v1/updates/<version>`. `ReceptorActualizacionWear` puede despertar con la

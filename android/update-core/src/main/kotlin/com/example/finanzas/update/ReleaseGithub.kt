@@ -16,12 +16,14 @@ data class ReleaseGithub(
     val borrador: Boolean,
     val preliminar: Boolean,
     val activos: List<ActivoRelease>,
+    val notas: String = "",
 )
 
 data class ActualizacionRelease(
     val version: VersionSemantica,
     val movil: ActivoRelease,
     val wear: ActivoRelease,
+    val notas: String,
 )
 
 /** Selección pura y determinista del contrato publicado por CI. */
@@ -37,7 +39,7 @@ object SelectorRelease {
                 val wear = release.activos.singleOrNull {
                     it.nombre == "finanzas-wear-v$version.apk" && digestValido(it.digest)
                 } ?: return@mapNotNull null
-                ActualizacionRelease(version, movil, wear)
+                ActualizacionRelease(version, movil, wear, release.notas)
             }
             .maxByOrNull { it.version }
 
@@ -83,6 +85,7 @@ object ClienteReleasesGithub {
                         tag = item.optString("tag_name"),
                         borrador = item.optBoolean("draft"),
                         preliminar = item.optBoolean("prerelease"),
+                        notas = if (item.isNull("body")) "" else item.optString("body").trim(),
                         activos = buildList {
                             for (assetIndex in 0 until assets.length()) {
                                 val asset = assets.getJSONObject(assetIndex)

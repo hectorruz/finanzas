@@ -49,6 +49,16 @@ jobs:
           fi
           printf 'version=%s\n' "$PUBSPEC_VERSION" >> "$GITHUB_OUTPUT"
           printf 'build_number=%s\n' "$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          NOTAS="$RUNNER_TEMP/notas-finanzas.md"
+          awk -v cabecera="## $TAG" '
+            /^## / { if (seccion) exit; seccion = ($0 == cabecera); next }
+            seccion && /^- / { print }
+          ' CHANGELOG.md > "$NOTAS"
+          if [[ ! -s "$NOTAS" ]]; then
+            echo "::error::Faltan los cambios de $TAG en CHANGELOG.md"
+            exit 1
+          fi
+          printf 'notas=%s\n' "$NOTAS" >> "$GITHUB_OUTPUT"
 
       - name: Configurar JDK 17
         uses: actions/setup-java@v4
@@ -137,10 +147,6 @@ jobs:
         with:
           tag_name: ${{ github.ref_name }}
           name: Finanzas v${{ steps.version.outputs.version }}
-          body: |
-            Versión `${{ steps.version.outputs.version }}`.
-
-            Incluye la aplicación móvil y la aplicación compañera para Wear OS.
+          body_path: ${{ steps.version.outputs.notas }}
           files: dist/*.apk
-          generate_release_notes: true
           fail_on_unmatched_files: true

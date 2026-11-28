@@ -31,7 +31,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Copias de seguridad** | Export/import JSON manual y copias automáticas a **Nextcloud** (WebDAV) o **Google Drive**, con frecuencia, retención y aviso de fallo. |
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
 | **Alta rápida** | Tile de Ajustes rápidos que abre un popup translúcido para apuntar un gasto sin abrir la app ni pasar el bloqueo. |
-| **Actualizaciones** | Comprueba GitHub Releases cada día incluso con la app cerrada, avisa cuando hay una versión disponible y descarga por Wi-Fi los APK firmados del móvil y Wear OS para confirmar su instalación. |
+| **Actualizaciones** | Busca nuevas versiones cada día. El aviso muestra los cambios y permite actualizar por Wi-Fi o recordar en 24 horas. El historial de versiones está en Ajustes. |
 | **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, captura de pagos hechos con el reloj usando las reglas del móvil, edición, borrado, cola sin conexión y privacidad propia. |
 
 ---
@@ -99,9 +99,9 @@ keystore bueno. Guarda copia de ambos ficheros en sitio seguro.
 
 ### CI
 
-Las releases usan SemVer estable. Primero se actualiza `version: X.Y.Z+BUILD` en
-`pubspec.yaml` (el build siempre crece), se integra el commit en `main` y se publica el
-tag correspondiente:
+Las releases usan SemVer estable. Actualiza `version: X.Y.Z+BUILD` en `pubspec.yaml`
+(el build siempre crece) y añade una sección `## vX.Y.Z` con los cambios en
+[CHANGELOG.md](CHANGELOG.md). Integra el commit en `main` y publica el tag correspondiente.
 
 ```bash
 git tag v1.0.0
@@ -110,8 +110,9 @@ git push origin v1.0.0
 
 Ese tag ejecuta `.github/workflows/build-apk.yml`: valida que versión/tag coincidan y que
 el commit pertenezca a `main`, analiza y prueba el proyecto, empaqueta la webapp, construye
-los dos APK y crea la GitHub Release `v1.0.0` con `finanzas-v1.0.0.apk` y
-`finanzas-wear-v1.0.0.apk`. Los push normales a `main` no publican una release.
+los dos APK y crea la GitHub Release `v1.0.0` con `finanzas-v1.0.0.apk`,
+`finanzas-wear-v1.0.0.apk` y las notas de esa versión. Los push normales a `main`
+no publican una release.
 
 Los dos APK se firman con el mismo keystore persistente restaurado desde los secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` y
@@ -120,9 +121,14 @@ accidente una APK con una identidad de depuración incompatible.
 
 La app consulta las releases públicas sin guardar un token. Solo acepta tags
 `vMAJOR.MINOR.PATCH`, nombres de APK exactos, digest SHA-256 de GitHub, el mismo
-`applicationId`/certificado y una versión superior. La descarga automática usa solo
-Wi-Fi. Android exige autorizar una vez la instalación desde Finanzas y confirmar cada
-actualización; la v1.0.0 debe instalarse manualmente una última vez en móvil y reloj.
+`applicationId`/certificado y una versión superior. Al pulsar **Actualizar** se
+encolan los APK del móvil y del reloj por Wi-Fi. El diálogo conserva los cambios
+durante la descarga y ofrece **Instalar** cuando el APK móvil se ha verificado.
+**Recordar más tarde** aplaza el aviso 24 horas. Puedes volver a abrirlo en
+**Ajustes → Actualizaciones**. El **Registro de cambios** también está en los
+ajustes de la webapp de escritorio. Android exige autorizar una vez la
+instalación desde Finanzas y confirmar cada actualización. La v1.0.0 sirve como
+instalación inicial manual en móvil y reloj.
 
 ---
 

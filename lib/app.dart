@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -20,6 +21,7 @@ import 'features/security/app_lock_gate.dart';
 import 'features/security/privacy_screen_gate.dart';
 import 'features/sync/net/sync_foreground_service.dart';
 import 'features/sync/sync_service.dart';
+import 'features/updates/aviso_actualizacion.dart';
 
 class FinanzasApp extends ConsumerStatefulWidget {
   const FinanzasApp({super.key});
@@ -200,7 +202,14 @@ class _FinanzasAppState extends ConsumerState<FinanzasApp>
             // pantalla). En navegación por gestos el inset es pequeño y este
             // SafeArea no le resta espacio útil de forma perceptible.
             child: PrivacyScreenGate(
-              child: AppLockGate(child: child ?? const SizedBox.shrink()),
+              child: AppLockGate(
+                child: !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+                    ? AvisoActualizacion(
+                        navegador: router.routerDelegate.navigatorKey,
+                        child: child ?? const SizedBox.shrink(),
+                      )
+                    : child ?? const SizedBox.shrink(),
+              ),
             ),
           ),
           themeMode: themeMode,

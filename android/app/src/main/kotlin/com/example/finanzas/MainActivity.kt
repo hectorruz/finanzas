@@ -1,7 +1,9 @@
 package com.example.finanzas
 
 import android.content.Intent
+import android.content.SharedPreferences
 import android.view.WindowManager
+import com.example.finanzas.update.AlmacenActualizaciones
 import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -13,6 +15,16 @@ class MainActivity : FlutterFragmentActivity() {
     private var pendingAction: String? = null
     private var channel: MethodChannel? = null
     private var abrirActualizacionesPendiente = false
+    private var updatesChannel: MethodChannel? = null
+    private val notificarEstadoActualizacion = Runnable {
+        updatesChannel?.invokeMethod("estadoCambiado", null)
+    }
+    private val cambiosActualizaciones = SharedPreferences.OnSharedPreferenceChangeListener { _, _ ->
+        // SharedPreferences notifica cada clave por separado incluso si el
+        // estado cambió en una sola escritura.
+        window.decorView.removeCallbacks(notificarEstadoActualizacion)
+        window.decorView.post(notificarEstadoActualizacion)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -63,26 +75,64 @@ class MainActivity : FlutterFragmentActivity() {
                 }
             }
 
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATES_CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "getStatus" -> result.success(
-                        GestorActualizaciones.estado(this) + mapOf(
-                            "abrirActualizaciones" to abrirActualizacionesPendiente,
-                        ),
-                    ).also { abrirActualizacionesPendiente = false }
-                    "checkNow" -> GestorActualizaciones.comprobar(
-                        this,
-                        forzar = true,
-                    ) { estado -> runOnUiThread { result.success(estado) } }
-                    "installPending" ->
-                        result.success(GestorActualizaciones.abrirPendiente(this))
-                    else -> result.notImplemented()
+        val canalActualizaciones =
+            MethodChannel(flutterEngine.dartExecutor.binaryMessenger, UPDATES_CHANNEL)
+        canalActualizaciones.setMethodCallHandler { call, result ->
+            val version = call.arguments as? String ?: ""
+            when (call.method) {
+                "getStatus" -> {
+                    val abrir = abrirActualizacionesPendiente
+                    abrirActualizacionesPendiente = false
+                    responderActualizacion(result) {
+                        GestorActualizaciones.estado(this) + mapOf("abrirActualizaciones" to abrir)
+                    }
+                }
+                "checkNow" -> GestorActualizaciones.comprobar(
+                    this,
+                    forzar = true,
+                ) { responderActualizacion(result) { GestorActualizaciones.estado(this) } }
+                "download" -> responderActualizacion(result) {
+                    GestorActualizaciones.descargar(this, version)
+                    GestorActualizaciones.estado(this)
+                }
+                "remindLater" -> responderActualizacion(result) {
+                    GestorActualizaciones.posponer(this, version)
+                    GestorActualizaciones.estado(this)
+                }
+                "installPending" -> responderActualizacion(result) {
+                    GestorActualizaciones.abrirPendiente(this, version)
+                }
+                else -> result.notImplemented()
+            }
+        }
+        updatesChannel = canalActualizaciones
+
+        AlmacenActualizaciones.preferencias(this)
+            .registerOnSharedPreferenceChangeListener(cambiosActualizaciones)
+        ProgramadorActualizaciones.programar(this)
+        GestorActualizaciones.executor.execute { GestorActualizaciones.limpiarTrasInstalar(this) }
+    }
+
+    private fun responderActualizacion(result: MethodChannel.Result, accion: () -> Any?) {
+        GestorActualizaciones.executor.execute {
+            try {
+                val valor = accion()
+                runOnUiThread { result.success(valor) }
+            } catch (error: Exception) {
+                runOnUiThread {
+                    result.error("actualizacion", error.message ?: "No se pudo actualizar", null)
                 }
             }
+        }
+    }
 
-        ProgramadorActualizaciones.programar(this)
-        GestorActualizaciones.limpiarTrasInstalar(this)
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        AlmacenActualizaciones.preferencias(this)
+            .unregisterOnSharedPreferenceChangeListener(cambiosActualizaciones)
+        window.decorView.removeCallbacks(notificarEstadoActualizacion)
+        updatesChannel?.setMethodCallHandler(null)
+        updatesChannel = null
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onResume() {
@@ -106,8 +156,10 @@ class MainActivity : FlutterFragmentActivity() {
                 pendingAction = action
             }
         }
-        abrirActualizacionesPendiente =
-            intent.getBooleanExtra(EXTRA_ABRIR_ACTUALIZACIONES, false)
+        if (intent.getBooleanExtra(EXTRA_ABRIR_ACTUALIZACIONES, false)) {
+            abrirActualizacionesPendiente = true
+            notificarEstadoActualizacion.run()
+        }
     }
 
     companion object {
