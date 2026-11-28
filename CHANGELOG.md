@@ -1,6 +1,6 @@
 # Registro de cambios
 
-## Sin publicar
+## v1.3.0
 
 - Finanzas muestra un aviso con los cambios antes de descargar la actualización del móvil. Puedes actualizar por Wi-Fi o pedir otro aviso en 24 horas.
 - Las notas siguen visibles durante la descarga. Puedes consultar todas las versiones desde Ajustes, también en la webapp de escritorio.
