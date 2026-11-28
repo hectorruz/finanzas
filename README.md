@@ -114,6 +114,9 @@ los dos APK y crea la GitHub Release `v1.0.0` con `finanzas-v1.0.0.apk`,
 `finanzas-wear-v1.0.0.apk` y las notas de esa versión. Los push normales a `main`
 no publican una release.
 
+La compilación de releases usa Flutter 3.47.4 y el wrapper Gradle 9.3.1. El SDK
+de Flutter se fija en el workflow para mantener la compatibilidad con AGP y Kotlin.
+
 Los dos APK se firman con el mismo keystore persistente restaurado desde los secrets
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` y
 `ANDROID_KEY_PASSWORD`. El workflow falla si falta alguno para evitar publicar por

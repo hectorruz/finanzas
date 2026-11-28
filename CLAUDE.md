@@ -90,6 +90,10 @@ dart run build_runner build --delete-conflicting-outputs  # regenerate *.g.dart 
 
 ## Building the APK
 
+El workflow de publicación usa Flutter 3.47.4 y el wrapper Gradle 9.3.1.
+Flutter 3.50.1 eleva los mínimos de AGP y Kotlin. Actualiza esas herramientas
+juntas cuando cambies el SDK que se usa para firmar las releases.
+
 Always commit first, then build the release APK and copy it to `~/Documentos/finanzas/`
 named `finanzas-v<version>.apk`. `pubspec.yaml` is the source of truth:
 `version: MAJOR.MINOR.PATCH+BUILD`, where BUILD increases on every release. To ship a
