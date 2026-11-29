@@ -127,7 +127,9 @@ La app consulta las releases públicas sin guardar un token. Solo acepta tags
 `applicationId`/certificado y una versión superior. Al pulsar **Actualizar** se
 descargan los APK del móvil y del reloj por Wi-Fi o datos móviles. El diálogo conserva
 los cambios durante la descarga y ofrece **Instalar** para el APK del teléfono verificado.
-El APK Wear se envía al reloj vinculado para confirmar allí su instalación.
+Si Android termina la descarga mientras la app está cerrada, Finanzas puede
+verificar el archivo al volver a abrirse. El APK Wear se envía al reloj vinculado
+para confirmar allí su instalación.
 **Recordar más tarde** aplaza el aviso 24 horas. Puedes volver a abrirlo en
 **Ajustes → Actualizaciones**. El **Registro de cambios** también está en los
 ajustes de la webapp de escritorio. Android exige autorizar una vez la

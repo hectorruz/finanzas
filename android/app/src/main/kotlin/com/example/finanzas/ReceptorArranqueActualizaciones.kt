@@ -6,11 +6,13 @@ import android.content.Intent
 
 class ReceptorArranqueActualizaciones : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            intent.action == Intent.ACTION_BOOT_COMPLETED
+        ) {
             val pendiente = goAsync()
             GestorActualizaciones.executor.execute {
                 try {
-                    GestorActualizaciones.recuperarAlArrancar(context)
+                    GestorActualizaciones.recuperarAlArrancar(context.applicationContext)
                 } finally {
                     pendiente.finish()
                 }

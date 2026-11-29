@@ -266,6 +266,10 @@ con sus cambios. **Recordar más tarde** aplaza el aviso de esa versión 24 h.
 **Actualizar** encola ambos APK en `DownloadManager`, que admite Wi-Fi y datos móviles.
 La descarga persiste entre procesos y reinicios, y el diálogo conserva las notas
 desde la espera de conexión hasta que el APK móvil está verificado.
+El receptor y la consulta de estado comparten el procesamiento en serie. Si se
+pierde el aviso de fin de Android, la app consulta `DownloadManager` al abrirse
+y durante la descarga, recupera el APK ya descargado y lo verifica. Si se perdió
+el archivo o falló la descarga, Ajustes permite reintentar.
 El estado y el acceso al diálogo también están en Ajustes. Solo se aceptan assets exactos
 `finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk` con digest de GitHub, paquete
 `com.example.finanzas` y el certificado instalado. Cada dispositivo exige una versión

@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## Sin publicar
+
+- Se corrigió el aviso de actualización que podía quedarse en «Descargando». Finanzas recupera y verifica las descargas completadas aunque Android omita el aviso de fin.
+
 ## v1.4.0
 
 - El móvil vinculado adopta los ajustes del principal, incluidos los subtotales y la detección de pagos. Cada móvil conserva su modo claro u oscuro.

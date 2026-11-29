@@ -12,7 +12,6 @@ import com.example.finanzas.update.ActualizacionRelease
 import com.example.finanzas.update.AlmacenActualizaciones
 import com.example.finanzas.update.CadenciaActualizaciones
 import com.example.finanzas.update.ClienteReleasesGithub
-import com.example.finanzas.update.EstadoDescarga
 import com.example.finanzas.update.InstalarActualizacionActivity
 import com.example.finanzas.update.MotorEstadoActualizacion
 import com.example.finanzas.update.SelectorRelease
@@ -73,6 +72,8 @@ object GestorActualizaciones {
             limpiarTrasInstalar(context)
         }
         if (prefs.contains("error_wear")) reintentarWear(context)
+        if (release.version > actual) ProcesadorDescargasActualizacion.revisarMovil(context)
+        ProcesadorDescargasActualizacion.revisarWear(context)
         prefs.edit()
             .remove("error_comprobacion")
             .putLong("ultima_comprobacion", System.currentTimeMillis())
@@ -81,18 +82,27 @@ object GestorActualizaciones {
 
     fun estado(context: Context): Map<String, Any?> {
         val prefs = AlmacenActualizaciones.preferencias(context)
-        val base = AlmacenActualizaciones.estado(context)
         val instalada = versionInstalada(context)
         val actual = VersionSemantica.parse(instalada)
-        val pendienteVersion = VersionSemantica.parse(base["versionDisponible"] as? String)
+        val pendienteVersion = VersionSemantica.parse(prefs.getString("version", null))
         val hayVersionNueva = pendienteVersion != null && actual != null && pendienteVersion > actual
+        // DownloadManager conserva el resultado aunque no llegue el aviso de fin.
+        val faseEnCurso = if (hayVersionNueva) {
+            ProcesadorDescargasActualizacion.revisarMovil(context)
+        } else {
+            null
+        }
+        if (pendienteVersion != null && actual != null && pendienteVersion >= actual) {
+            ProcesadorDescargasActualizacion.revisarWear(context)
+        }
+        val base = AlmacenActualizaciones.estado(context)
         val pendiente = archivoVerificado(context)
         val faseGuardada = base["fase"] as String
         val fase = when {
             !hayVersionNueva -> "actualizada"
             pendiente != null -> "lista"
             faseGuardada == "lista" -> "error"
-            faseGuardada in fasesDeDescarga -> faseDescargaMovil(context)
+            MotorEstadoActualizacion.movilEnDescarga(faseGuardada) -> faseEnCurso ?: "error"
             else -> faseGuardada
         }
         val mensaje = when (fase) {
@@ -101,7 +111,8 @@ object GestorActualizaciones {
             "lista" -> "Lista para instalar"
             "error" -> when {
                 faseGuardada == "lista" -> "El APK verificado ya no está disponible"
-                faseGuardada in fasesDeDescarga -> "No se pudo completar la descarga"
+                MotorEstadoActualizacion.movilEnDescarga(faseGuardada) ->
+                    "No se pudo completar la descarga"
                 else -> base["mensaje"]
             }
             else -> base["mensaje"]
@@ -126,7 +137,9 @@ object GestorActualizaciones {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val estado = estado(context)
         check(estado["versionDisponible"] == version) { "La versión disponible ha cambiado" }
-        if (estado["fase"] in fasesDeDescarga || estado["rutaPendiente"] != null) return
+        if (MotorEstadoActualizacion.movilEnDescarga(estado["fase"] as String?) ||
+            estado["rutaPendiente"] != null
+        ) return
         val urlMovil = prefs.getString("url_movil", null)
         val urlWear = prefs.getString("url_wear", null)
         check(urlMovil != null && urlWear != null) { "Vuelve a buscar la actualización" }
@@ -187,11 +200,12 @@ object GestorActualizaciones {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val version = VersionSemantica.parse(prefs.getString("version", null)) ?: return
         val actual = VersionSemantica.parse(versionInstalada(context)) ?: return
+        if (actual < version) ProcesadorDescargasActualizacion.revisarMovil(context)
         val rutaWear = prefs.getString("ruta_wear", null)
         if (actual <= version && rutaWear?.endsWith(".apk") == true) {
             try {
                 if (actual < version &&
-                    prefs.getString("fase", null) in fasesDeDescarga &&
+                    MotorEstadoActualizacion.movilEnDescarga(prefs.getString("fase", null)) &&
                     archivoVerificado(context) == null
                 ) {
                     // DownloadManager conserva las restricciones de las solicitudes antiguas.
@@ -215,6 +229,7 @@ object GestorActualizaciones {
             }
         }
         limpiarTrasInstalar(context)
+        if (actual <= version) ProcesadorDescargasActualizacion.revisarWear(context)
     }
 
     private fun limpiarTrasInstalar(context: Context) {
@@ -344,25 +359,6 @@ object GestorActualizaciones {
     private fun rutaRelativa(version: String, wear: Boolean): String =
         if (wear) "actualizaciones_wear/finanzas-wear-v$version.bin"
         else "actualizaciones/finanzas-v$version.apk"
-
-    private fun faseDescargaMovil(context: Context): String {
-        val prefs = AlmacenActualizaciones.preferencias(context)
-        val manager = context.getSystemService(DownloadManager::class.java)
-        val id = prefs.getLong("descarga_movil_id", -1)
-        val estado = manager.query(DownloadManager.Query().setFilterById(id)).use { cursor ->
-            if (!cursor.moveToFirst()) return@use EstadoDescarga.AUSENTE
-            when (cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))) {
-                DownloadManager.STATUS_PENDING, DownloadManager.STATUS_PAUSED ->
-                    EstadoDescarga.PENDIENTE
-                DownloadManager.STATUS_RUNNING -> EstadoDescarga.EN_CURSO
-                DownloadManager.STATUS_SUCCESSFUL -> EstadoDescarga.COMPLETA
-                else -> EstadoDescarga.ERROR
-            }
-        }
-        return MotorEstadoActualizacion.faseDescargaMovil(estado)
-    }
-
-    private val fasesDeDescarga = setOf("en_espera", "descargando", "esperando_wifi")
 
     @Suppress("DEPRECATION")
     private fun versionInstalada(context: Context): String =

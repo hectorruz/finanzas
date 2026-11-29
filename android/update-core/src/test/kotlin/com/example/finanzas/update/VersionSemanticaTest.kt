@@ -92,20 +92,30 @@ class VersionSemanticaTest {
     }
 
     @Test
-    fun `reconstruye la fase del apk móvil sin darlo por verificado`() {
+    fun `una descarga completa se verifica aunque no llegue el aviso de Android`() {
         assertEquals(
-            "en_espera",
-            MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.PENDIENTE),
+            PasoDescarga.VERIFICAR,
+            MotorEstadoActualizacion.siguientePaso(EstadoDescarga.COMPLETA),
+        )
+    }
+
+    @Test
+    fun `los estados pendientes y los fallos conservan su siguiente paso`() {
+        assertEquals(
+            PasoDescarga.ESPERAR_RED,
+            MotorEstadoActualizacion.siguientePaso(EstadoDescarga.PENDIENTE),
         )
         assertEquals(
-            "descargando",
-            MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.EN_CURSO),
+            PasoDescarga.SEGUIR_DESCARGANDO,
+            MotorEstadoActualizacion.siguientePaso(EstadoDescarga.EN_CURSO),
         )
         assertEquals(
-            "error",
-            MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.ERROR),
+            PasoDescarga.INFORMAR_FALLO,
+            MotorEstadoActualizacion.siguientePaso(EstadoDescarga.ERROR),
         )
-        assertEquals("descargando", MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.COMPLETA))
-        assertEquals("error", MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.AUSENTE))
+        assertEquals(
+            PasoDescarga.INFORMAR_FALLO,
+            MotorEstadoActualizacion.siguientePaso(EstadoDescarga.AUSENTE),
+        )
     }
 }
