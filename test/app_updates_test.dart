@@ -241,7 +241,9 @@ void main() {
   testWidgets('muestra el historial incluido en la aplicación', (tester) async {
     final mensajero =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
-    final archivo = File('CHANGELOG.md').readAsBytesSync().buffer.asByteData();
+    final registro = File('CHANGELOG.md');
+    final ultimaVersion = leerRegistroCambios(registro.readAsStringSync()).first;
+    final archivo = registro.readAsBytesSync().buffer.asByteData();
     mensajero.setMockMessageHandler('flutter/assets', (mensaje) async {
       return const StringCodec().decodeMessage(mensaje) == 'CHANGELOG.md'
           ? archivo
@@ -255,7 +257,8 @@ void main() {
     await tester.pumpWidget(const MaterialApp(home: HistorialCambiosScreen()));
     await tester.pumpAndSettle();
     expect(find.text('Registro de cambios'), findsOneWidget);
-    expect(find.text('v1.2.4'), findsOneWidget);
+    expect(find.text('v${ultimaVersion.version}'), findsOneWidget);
+    expect(find.text(ultimaVersion.notas.first), findsOneWidget);
     expect(find.text('Sin publicar'), findsNothing);
   });
 }
