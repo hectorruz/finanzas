@@ -1,6 +1,6 @@
 # Registro de cambios
 
-## Sin publicar
+## v1.4.0
 
 - El móvil vinculado adopta los ajustes del principal, incluidos los subtotales y la detección de pagos. Cada móvil conserva su modo claro u oscuro.
 - Se corrigió el actualizador de Android. El teléfono solo ofrece instalar su propio APK y envía el de Wear OS al reloj vinculado. Las actualizaciones se pueden descargar por Wi-Fi o datos móviles.
