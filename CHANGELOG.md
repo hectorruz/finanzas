@@ -1,6 +1,6 @@
 # Registro de cambios
 
-## Sin publicar
+## v1.5.0
 
 - Se corrigió el aviso de actualización que podía quedarse en «Descargando». Finanzas recupera y verifica las descargas completadas aunque Android omita el aviso de fin.
 
