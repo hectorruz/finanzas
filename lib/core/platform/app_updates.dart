@@ -33,7 +33,7 @@ class AppUpdateStatus {
   final bool abrirActualizaciones;
 
   bool get canInstall => pendingPath?.isNotEmpty == true;
-  bool get descargando => phase == 'esperando_wifi' || phase == 'descargando';
+  bool get descargando => phase == 'en_espera' || phase == 'descargando';
   bool get ofreceActualizacion =>
       availableVersion != null && (phase == 'disponible' || canInstall);
 

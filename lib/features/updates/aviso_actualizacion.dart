@@ -94,8 +94,8 @@ class _DialogoActualizacionState extends State<_DialogoActualizacion> {
               children: [
                 Text(switch (estado?.phase) {
                   'disponible' =>
-                    'Nueva versión disponible para descargar por Wi-Fi.',
-                  'esperando_wifi' => 'Esperando Wi-Fi para descargar.',
+                    'Nueva versión disponible para descargar por Wi-Fi o datos móviles.',
+                  'en_espera' => 'Descarga en espera.',
                   'descargando' => 'Descargando la actualización…',
                   'lista' =>
                     'Descarga completa. La actualización está lista para instalar.',

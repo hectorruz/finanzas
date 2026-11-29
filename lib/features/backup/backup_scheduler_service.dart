@@ -75,7 +75,7 @@ class BackupSchedulerService {
   Future<void> runIfDue() async {
     try {
       final s = await _settings.getOrCreate();
-      if (!s.backupEnabled) return;
+      if (!s.backupEnabled || !s.activeBackupConfig.conexionConfigurada) return;
       final now = _now();
 
       // El ancla debería existir si la feature está activa; si falta (activada

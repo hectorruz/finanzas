@@ -71,6 +71,12 @@ class InstalarActualizacionActivity : Activity() {
             finish()
             return
         }
+        if (!ValidadorApk.coincideConDispositivo(this, file)) {
+            AlmacenActualizaciones.preferencias(this).edit().remove("movil_verificado").apply()
+            fallarVisible("El APK no corresponde a este dispositivo")
+            finish()
+            return
+        }
         val uri = FileProvider.getUriForFile(this, "$packageName.updates", file)
         val install = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")

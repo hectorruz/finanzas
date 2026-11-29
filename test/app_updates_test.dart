@@ -50,7 +50,7 @@ class _ActualizadorPruebas extends AppUpdates {
     return estado = const AppUpdateStatus(
       installedVersion: '1.2.4',
       availableVersion: '1.3.0',
-      phase: 'descargando',
+      phase: 'en_espera',
       notas: _notas,
     );
   }
@@ -219,6 +219,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 100));
     await tester.pump(const Duration(milliseconds: 100));
     expect(actualizador.descargas, 1);
+    expect(find.text('Descarga en espera.'), findsOneWidget);
     expect(find.text('Las notas siguen visibles durante la descarga.'),
         findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsOneWidget);

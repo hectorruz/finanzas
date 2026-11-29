@@ -35,6 +35,7 @@ class ReviewSession {
 
   SyncSessionStatus status = SyncSessionStatus.pending;
   List<EntityChange>? authoritative;
+  Map<String, dynamic>? settings;
   DateTime? newWatermark;
 }
 
@@ -119,6 +120,7 @@ class LanSyncServer {
     );
     s
       ..authoritative = result.authoritative
+      ..settings = result.settings
       ..newWatermark = result.newWatermark
       ..status = SyncSessionStatus.ready;
   }
@@ -152,7 +154,8 @@ class LanSyncServer {
           return await _handleChangelog(req, peer);
         }
         if (req.method == 'GET' && path.startsWith('/sync/session/')) {
-          return _handleSession(req, path.substring('/sync/session/'.length));
+          return _handleSession(
+              req, path.substring('/sync/session/'.length), peer);
         }
         return _json(req, 404, {'error': 'not_found'});
       }
@@ -270,9 +273,11 @@ class LanSyncServer {
     });
   }
 
-  void _handleSession(HttpRequest req, String id) {
+  void _handleSession(HttpRequest req, String id, SyncPeer peer) {
     final s = _sessions[id];
-    if (s == null) return _json(req, 404, {'error': 'no_session'});
+    if (s == null || s.peerId != peer.id) {
+      return _json(req, 404, {'error': 'no_session'});
+    }
     _json(
       req,
       200,
@@ -280,6 +285,7 @@ class LanSyncServer {
         status: s.status,
         authoritative:
             s.status == SyncSessionStatus.ready ? s.authoritative : null,
+        settings: s.status == SyncSessionStatus.ready ? s.settings : null,
         newWatermark: s.newWatermark,
       ),
     );

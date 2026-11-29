@@ -1,5 +1,10 @@
 # Registro de cambios
 
+## Sin publicar
+
+- El móvil vinculado adopta los ajustes del principal, incluidos los subtotales y la detección de pagos. Cada móvil conserva su modo claro u oscuro.
+- Se corrigió el actualizador de Android. El teléfono solo ofrece instalar su propio APK y envía el de Wear OS al reloj vinculado. Las actualizaciones se pueden descargar por Wi-Fi o datos móviles.
+
 ## v1.3.1
 
 - Finanzas muestra un aviso con los cambios antes de descargar la actualización del móvil. Puedes actualizar por Wi-Fi o pedir otro aviso en 24 horas.

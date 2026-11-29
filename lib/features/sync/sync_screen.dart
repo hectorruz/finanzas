@@ -495,9 +495,11 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
             host: _host.text.trim(),
             port: _portNum,
           );
+      if (!mounted) return;
+      final ajustes = outcome.ajustesRecibidos ? ' Ajustes actualizados.' : '';
       setState(() => _status = outcome.rejected
           ? 'El principal rechazó la sincronización.'
-          : 'Sincronizado. ${outcome.applied} registros al día.');
+          : 'Sincronizado. ${outcome.applied} registros al día.$ajustes');
     } catch (e) {
       setState(() => _status = 'Error al sincronizar: $e');
     } finally {
@@ -522,7 +524,9 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          'Ambos en la misma Wi-Fi.',
+          'Conecta ambos móviles a la misma Wi-Fi. Al sincronizar, este '
+          'móvil adopta los ajustes del principal y conserva su tema claro '
+          'u oscuro.',
           style: Theme.of(context).textTheme.bodySmall,
         ),
         if (saved.isNotEmpty) ...[

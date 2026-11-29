@@ -25,6 +25,14 @@ internal data class MetadatosApk(
 object ValidadorApk {
     private const val FEATURE_WATCH = "android.hardware.type.watch"
 
+    fun coincideConDispositivo(context: Context, archivo: File): Boolean {
+        val gestor = context.packageManager
+        val apk = gestor.getPackageArchiveInfo(archivo.absolutePath, PackageManager.GET_CONFIGURATIONS)
+            ?: return false
+        return apk.packageName == context.packageName &&
+            requiereWatch(apk) == gestor.hasSystemFeature(FEATURE_WATCH)
+    }
+
     @Suppress("DEPRECATION")
     fun validar(
         context: Context,
@@ -80,12 +88,15 @@ object ValidadorApk {
         if (instalada.firmas.isEmpty() || descargada.firmas != instalada.firmas) {
             return error("La firma del APK no coincide con la instalación")
         }
-        if (descargada.versionCode <= instalada.versionCode) {
+        // En el móvil se valida el envío Wear aunque ya se haya instalado la
+        // misma release. El receptor del reloj compara su propio versionCode.
+        val envioAlReloj = paraWear && !instalada.requiereWatch
+        if (!envioAlReloj && descargada.versionCode <= instalada.versionCode) {
             return error("El versionCode del APK no es posterior al instalado")
         }
         val actual = VersionSemantica.parse(instalada.version)
             ?: return error("La versión instalada no es válida")
-        if (versionEsperada <= actual) {
+        if (versionEsperada < actual || (versionEsperada == actual && !envioAlReloj)) {
             return error("La actualización no es posterior a la instalada")
         }
         return ResultadoValidacion(true, "APK verificado")
@@ -119,12 +130,14 @@ object ValidadorApk {
             } else {
                 info.versionCode.toLong()
             },
-            requiereWatch = info.reqFeatures.orEmpty().any {
-                it.name == FEATURE_WATCH &&
-                    it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0
-            },
+            requiereWatch = requiereWatch(info),
             firmas = firmas(info),
         )
+
+    private fun requiereWatch(info: PackageInfo): Boolean = info.reqFeatures.orEmpty().any {
+        it.name == FEATURE_WATCH &&
+            it.flags and android.content.pm.FeatureInfo.FLAG_REQUIRED != 0
+    }
 
     @Suppress("DEPRECATION")
     private fun firmas(info: PackageInfo): Set<String> =

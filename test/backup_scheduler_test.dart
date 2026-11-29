@@ -89,6 +89,14 @@ void main() {
   }) async {
     await settings.update((s) {
       s.backupEnabled = true;
+      s.backupProviderConfigs = [
+        const BackupProviderConfig(
+          provider: BackupProvider.nextcloud,
+          baseUrl: 'https://copias.example',
+          user: 'usuario',
+          password: 'clave de prueba',
+        ).encode(),
+      ];
       s.backupFrequency = freq.name;
       s.backupKeepLast = keepLast;
       s.backupWifiOnly = wifiOnly;
@@ -99,6 +107,13 @@ void main() {
 
   group('runIfDue', () {
     test('no hace nada si la feature está desactivada', () async {
+      final p = _MemoryProvider();
+      await serviceWith(p).runIfDue();
+      expect(p.uploads, 0);
+    });
+
+    test('espera la conexión local si se sincronizó la activación', () async {
+      await settings.update((s) => s.backupEnabled = true);
       final p = _MemoryProvider();
       await serviceWith(p).runIfDue();
       expect(p.uploads, 0);

@@ -94,7 +94,7 @@ class VersionSemanticaTest {
     @Test
     fun `reconstruye la fase del apk móvil sin darlo por verificado`() {
         assertEquals(
-            "esperando_wifi",
+            "en_espera",
             MotorEstadoActualizacion.faseDescargaMovil(EstadoDescarga.PENDIENTE),
         )
         assertEquals(

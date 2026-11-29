@@ -55,22 +55,22 @@ class ReceptorDescargaActualizacion : BroadcastReceiver() {
         val digestDescarga = if (wear) "digest_descarga_wear" else "digest_descarga_movil"
         val digest = prefs.getString(digestDescarga, null) ?: prefs.getString(digestKey, null)
             ?: return fallo(context, "GitHub no publicó el digest del APK", wear)
-        val result = ValidadorApk.validar(context, file, version, digest, wear)
-        if (!result.valido) {
-            file.delete()
-            fallo(context, result.mensaje, wear)
-            return
-        }
         if (wear) {
             enviarAlReloj(context, file, version, digest, id)
-        } else {
-            prefs.edit()
-                .putBoolean("movil_verificado", true)
-                .putString("fase", "lista")
-                .putString("mensaje", "Lista para instalar")
-                .apply()
-            ActualizacionesNotificaciones.lista(context, version.toString())
+            return
         }
+        val result = ValidadorApk.validar(context, file, version, digest, paraWear = false)
+        if (!result.valido) {
+            file.delete()
+            fallo(context, result.mensaje)
+            return
+        }
+        prefs.edit()
+            .putBoolean("movil_verificado", true)
+            .putString("fase", "lista")
+            .putString("mensaje", "Lista para instalar")
+            .apply()
+        ActualizacionesNotificaciones.lista(context, version.toString())
     }
 
     private fun enviarAlReloj(
@@ -80,19 +80,33 @@ class ReceptorDescargaActualizacion : BroadcastReceiver() {
         digest: String,
         id: Long,
     ) {
+        // PackageManager inspecciona una copia con extensión APK en la caché privada.
+        val temporal = File.createTempFile("finanzas-wear-", ".apk", context.cacheDir)
+        val contenido = try {
+            file.copyTo(temporal, overwrite = true)
+            val resultado = ValidadorApk.validar(context, temporal, version, digest, paraWear = true)
+            check(resultado.valido) { resultado.mensaje }
+            temporal.readBytes()
+        } finally {
+            temporal.delete()
+        }
         val request = PutDataMapRequest.create(
             "/finanzas/wear/v1/updates/$version",
         ).apply {
             dataMap.putString("version", version.toString())
             dataMap.putString("digest", digest)
-            dataMap.putString("nombre", file.name)
-            dataMap.putAsset("apk", Asset.createFromBytes(file.readBytes()))
+            dataMap.putString("nombre", "finanzas-wear-v$version.apk")
+            dataMap.putAsset("apk", Asset.createFromBytes(contenido))
         }.asPutDataRequest().setUrgent()
         Wearable.getDataClient(context).putDataItem(request)
             .addOnSuccessListener {
                 GestorActualizaciones.executor.execute {
                     val prefs = AlmacenActualizaciones.preferencias(context)
-                    if (id == prefs.getLong("descarga_wear_id", -1)) file.delete()
+                    if (id == prefs.getLong("descarga_wear_id", -1)) {
+                        context.getSystemService(DownloadManager::class.java).remove(id)
+                        prefs.edit().remove("descarga_wear_id").remove("ruta_wear")
+                            .remove("digest_descarga_wear").remove("error_wear").apply()
+                    }
                 }
             }
             .addOnFailureListener { error ->

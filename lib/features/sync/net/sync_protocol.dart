@@ -61,6 +61,7 @@ List<EntityChange> decodeChanges(dynamic raw) =>
 Map<String, dynamic> encodeSessionResponse({
   required SyncSessionStatus status,
   List<EntityChange>? authoritative,
+  Map<String, dynamic>? settings,
   DateTime? newWatermark,
   Map<String, int>? summary,
 }) =>
@@ -69,5 +70,6 @@ Map<String, dynamic> encodeSessionResponse({
       if (summary != null) 'summary': summary,
       if (authoritative != null)
         'authoritative': authoritative.map((c) => c.toJson()).toList(),
+      if (settings != null) 'settings': settings,
       if (newWatermark != null) 'newWatermark': newWatermark.toIso8601String(),
     };

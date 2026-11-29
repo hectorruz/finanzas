@@ -6,6 +6,8 @@ import 'package:isar_community/isar.dart';
 import '../../core/db/isar_provider.dart';
 import '../../data/models/sync_peer.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../payments/payment_reader_sync.dart';
+import '../security/app_lock_service.dart';
 import 'model/sync_decisions.dart';
 import 'net/lan_sync_client.dart';
 import 'net/lan_sync_server.dart';
@@ -220,18 +222,32 @@ final linkedPeersProvider = StreamProvider<List<SyncPeer>>((ref) {
 
 /// Resultado de un sync desde el vinculado.
 class SyncOutcome {
-  SyncOutcome({required this.applied, required this.rejected});
+  SyncOutcome({
+    required this.applied,
+    required this.rejected,
+    this.ajustesRecibidos = false,
+  });
   final int applied;
   final bool rejected;
+  final bool ajustesRecibidos;
 }
 
 /// Orquesta el sync desde el dispositivo vinculado: empareja (si hace falta),
 /// envía su changelog, espera la decisión del admin y reconcilia su BD.
 class LinkedSyncService {
-  LinkedSyncService(this._isar, this._engine, this._settings);
+  LinkedSyncService(
+    this._isar,
+    this._engine,
+    this._settings, {
+    AppLockService? bloqueo,
+    Future<void> Function(SettingsRepository)? actualizarLector,
+  })  : _bloqueo = bloqueo,
+        _actualizarLector = actualizarLector;
   final Isar _isar;
   final SyncEngine _engine;
   final SettingsRepository _settings;
+  final AppLockService? _bloqueo;
+  final Future<void> Function(SettingsRepository)? _actualizarLector;
 
   /// Empareja con el admin en `host:port` usando el [pin]. Guarda el admin como
   /// par (con su token) y devuelve su nombre.
@@ -287,12 +303,23 @@ class LinkedSyncService {
         }
         if (session.status == SyncSessionStatus.ready) {
           final auth = session.authoritative ?? const [];
-          await _engine.reconcileAsLinked(
+          final ajustes = session.settings;
+          final admiteBloqueo = ajustes?['appLockEnabled'] == true &&
+              (await _bloqueo?.isDeviceSupported() ?? false);
+          final aplicado = await _engine.reconcileAsLinked(
             auth,
             newWatermark: session.newWatermark ?? DateTime.now(),
             peerId: peer.id,
+            settings: ajustes,
+            admiteBloqueo: admiteBloqueo,
           );
-          return SyncOutcome(applied: auth.length, rejected: false);
+          final ajustesRecibidos = aplicado && ajustes != null;
+          if (ajustesRecibidos) await _actualizarLector?.call(_settings);
+          return SyncOutcome(
+            applied: aplicado ? auth.length : 0,
+            rejected: false,
+            ajustesRecibidos: ajustesRecibidos,
+          );
         }
         await Future<void>.delayed(pollInterval);
       }
@@ -359,6 +386,8 @@ final linkedSyncServiceProvider = Provider<LinkedSyncService>((ref) {
     ref.watch(isarProvider),
     ref.watch(syncEngineProvider),
     ref.watch(settingsRepositoryProvider),
+    bloqueo: ref.watch(appLockServiceProvider),
+    actualizarLector: syncPaymentReaderToNative,
   );
 });
 

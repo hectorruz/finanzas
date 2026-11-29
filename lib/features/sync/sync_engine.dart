@@ -3,27 +3,35 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../data/models/account.dart';
+import '../../data/models/app_settings.dart';
 import '../../data/models/category.dart';
 import '../../data/models/goal.dart';
 import '../../data/models/receipt.dart';
 import '../../data/models/recurring_rule.dart';
 import '../../data/models/sync_peer.dart';
 import '../../data/models/transaction.dart';
+import '../../data/repositories/settings_repository.dart';
 import 'model/entity_change.dart';
 import 'model/sync_decisions.dart';
 import 'model/sync_plan.dart';
 import 'sync_codec.dart';
+import 'sync_settings_codec.dart';
 
 /// Resultado de una fusión en el lado admin: el estado **autoritativo** a
 /// devolver al vinculado (para que reconcilie y quede idéntico) y el nuevo
 /// watermark acordado.
 class SyncMergeResult {
-  SyncMergeResult({required this.authoritative, required this.newWatermark});
+  SyncMergeResult({
+    required this.authoritative,
+    required this.newWatermark,
+    required this.settings,
+  });
 
   /// Versión definitiva (post-fusión) de cada uuid que cambió en cualquiera de
   /// los dos lados desde el watermark. El vinculado hace upsert de todo esto.
   final List<EntityChange> authoritative;
   final DateTime newWatermark;
+  final Map<String, dynamic> settings;
 }
 
 /// Motor de sincronización sobre Isar. No sabe de red: produce/consume listas de
@@ -33,6 +41,7 @@ class SyncEngine {
   SyncEngine(this._isar, [this._codec = const SyncCodec()]);
   final Isar _isar;
   final SyncCodec _codec;
+  static const _settingsCodec = SyncSettingsCodec();
 
   // --- Changelog (cambios propios desde el watermark, para enviar) ---
 
@@ -110,9 +119,19 @@ class SyncEngine {
   }) async {
     final approved = _resolveApproved(plan, decisions, newWatermark);
 
-    await _isar.writeTxn(() async {
+    final ajustes = await _isar.writeTxn(() async {
       await _applyApprovedInTxn(approved);
+      final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
+      final categorias =
+          await _isar.categories.filter().deletedAtIsNull().findAll();
+      final settings =
+          await _isar.settings.get(SettingsRepository.idAjustes) ?? AppSettings();
       if (peerId != null) await _setWatermarkInTxn(peerId, newWatermark);
+      return _settingsCodec.encode(
+        settings,
+        {for (final cuenta in cuentas) cuenta.id: cuenta.uuid},
+        {for (final categoria in categorias) categoria.id: categoria.uuid},
+      );
     });
 
     // Estado definitivo para el vinculado: la versión post-fusión de todo lo que
@@ -132,19 +151,45 @@ class SyncEngine {
     }
 
     return SyncMergeResult(
-        authoritative: authoritative, newWatermark: newWatermark);
+      authoritative: authoritative,
+      newWatermark: newWatermark,
+      settings: ajustes,
+    );
   }
 
   /// Lado vinculado: adopta el estado autoritativo del admin (idéntico) y avanza
   /// el watermark, todo atómico.
-  Future<void> reconcileAsLinked(
+  Future<bool> reconcileAsLinked(
     List<EntityChange> authoritative, {
     required DateTime newWatermark,
     int? peerId,
-  }) async {
-    await _isar.writeTxn(() async {
+    Map<String, dynamic>? settings,
+    bool admiteBloqueo = false,
+  }) {
+    return _isar.writeTxn(() async {
+      if (peerId != null) {
+        final peer = await _isar.syncPeers.get(peerId);
+        // Una sesión más antigua puede llegar después de otra ya aplicada.
+        if (peer == null || peer.watermark.isAfter(newWatermark)) return false;
+      }
       await _applyApprovedInTxn(authoritative);
+      if (settings != null) {
+        const id = SettingsRepository.idAjustes;
+        final actual = await _isar.settings.get(id) ?? AppSettings();
+        final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
+        final categorias =
+            await _isar.categories.filter().deletedAtIsNull().findAll();
+        _settingsCodec.apply(
+          actual,
+          settings,
+          {for (final cuenta in cuentas) cuenta.uuid: cuenta.id},
+          {for (final categoria in categorias) categoria.uuid: categoria.id},
+          admiteBloqueo: admiteBloqueo,
+        );
+        await _isar.settings.put(actual);
+      }
       if (peerId != null) await _setWatermarkInTxn(peerId, newWatermark);
+      return true;
     });
   }
 

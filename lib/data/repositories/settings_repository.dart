@@ -10,36 +10,42 @@ class SettingsRepository {
   SettingsRepository(this._isar);
   final Isar _isar;
 
-  static const int _id = 0;
+  static const int idAjustes = 0;
 
   /// Lee los ajustes; si no existen, crea y persiste los valores por defecto.
   Future<AppSettings> getOrCreate() async {
-    final existing = await _isar.settings.get(_id);
+    final existing = await _isar.settings.get(idAjustes);
     if (existing != null) return existing;
-    final defaults = AppSettings()..id = _id;
-    await _isar.writeTxn(() => _isar.settings.put(defaults));
-    return defaults;
+    return _isar.writeTxn(() async {
+      final actual = await _isar.settings.get(idAjustes);
+      if (actual != null) return actual;
+      final defaults = AppSettings()..id = idAjustes;
+      await _isar.settings.put(defaults);
+      return defaults;
+    });
   }
 
   Stream<AppSettings> watch() async* {
-    yield await getOrCreate();
+    await getOrCreate();
     yield* _isar.settings
-        .watchObject(_id, fireImmediately: false)
+        .watchObject(idAjustes, fireImmediately: true)
         .where((s) => s != null)
         .cast<AppSettings>();
   }
 
   Future<void> save(AppSettings settings) async {
-    settings.id = _id;
+    settings.id = idAjustes;
     await _isar.writeTxn(() => _isar.settings.put(settings));
   }
 
   /// Aplica una mutación sobre los ajustes actuales y persiste.
-  Future<void> update(void Function(AppSettings) mutate) async {
-    final current = await getOrCreate();
-    mutate(current);
-    await save(current);
-  }
+  Future<void> update(void Function(AppSettings) mutate) =>
+      _isar.writeTxn(() async {
+        final current = await _isar.settings.get(idAjustes) ?? AppSettings();
+        mutate(current);
+        current.id = idAjustes;
+        await _isar.settings.put(current);
+      });
 }
 
 final settingsRepositoryProvider = Provider<SettingsRepository>(

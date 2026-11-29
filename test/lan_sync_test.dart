@@ -1,8 +1,14 @@
 import 'package:finanzas/data/models/account.dart';
+import 'package:finanzas/data/models/app_settings.dart';
+import 'package:finanzas/data/models/category.dart';
 import 'package:finanzas/data/models/transaction.dart';
+import 'package:finanzas/data/report_config.dart';
 import 'package:finanzas/data/repositories/account_repository.dart';
+import 'package:finanzas/data/repositories/category_repository.dart';
 import 'package:finanzas/data/repositories/settings_repository.dart';
 import 'package:finanzas/data/repositories/transaction_repository.dart';
+import 'package:finanzas/features/payments/card_account_rule.dart';
+import 'package:finanzas/features/payments/notification_parser.dart';
 import 'package:finanzas/features/sync/model/sync_decisions.dart';
 import 'package:finanzas/features/sync/net/lan_sync_client.dart';
 import 'package:finanzas/features/sync/net/lan_sync_server.dart';
@@ -102,7 +108,9 @@ void main() {
     final accId =
         await AccountRepository(linkedDb).save(Account()..name = 'Común');
     await linked.sync(
-        host: '127.0.0.1', port: port, pollInterval: const Duration(milliseconds: 20));
+        host: '127.0.0.1',
+        port: port,
+        pollInterval: const Duration(milliseconds: 20));
     expect(await adminDb.accounts.where().count(), 1);
 
     // Aseguramos que las siguientes ediciones caen tras el watermark.
@@ -116,7 +124,9 @@ void main() {
 
     // 3) El vinculado sincroniza; el admin debe abrir una revisión pendiente.
     final syncFuture = linked.sync(
-        host: '127.0.0.1', port: port, pollInterval: const Duration(milliseconds: 20));
+        host: '127.0.0.1',
+        port: port,
+        pollInterval: const Duration(milliseconds: 20));
 
     ReviewSession? pending;
     while (pending == null) {
@@ -181,6 +191,128 @@ void main() {
       throwsA(isA<LanSyncException>()
           .having((e) => e.statusCode, 'statusCode', 403)),
     );
+  });
+
+  test('el vinculado adopta subtotales, informes y pagos con ids locales',
+      () async {
+    final principal = SettingsRepository(adminDb);
+    final destino = SettingsRepository(linkedDb);
+    final cuenta =
+        await AccountRepository(adminDb).save(Account()..name = 'Banco');
+    final categoria =
+        await CategoryRepository(adminDb).save(Category()..name = 'Compras');
+    // Ocupan los ids del principal con filas distintas en la BD del vinculado.
+    await AccountRepository(linkedDb).save(Account()..name = 'Efectivo');
+    await CategoryRepository(linkedDb).save(Category()..name = 'Otros');
+    final regla =
+        const NotificationRule(package: 'com.banco.app', label: 'Banco')
+            .encode();
+    final ancla = DateTime(2026, 1, 1, 3);
+    await principal.update((s) => s
+      ..themeMode = 'light'
+      ..hideAmounts = true
+      ..amoled = false
+      ..appLockEnabled = true
+      ..syncIsAdmin = true
+      ..syncFixedPin = '246810'
+      ..webDashboardCards = ['saldo']
+      ..totalBalanceAccountIds = [cuenta]
+      ..accountsCardIds = [cuenta]
+      ..balanceSubtotals = [
+        BalanceSubtotal(name: 'Ahorro', accountIds: [cuenta]).encode()
+      ]
+      ..reportConfig = ReportConfig(
+        accountIds: [cuenta],
+        categoryIds: [categoria],
+        pieChart: true,
+      ).encode()
+      ..paymentReaderEnabled = true
+      ..paymentDefaultAccountId = cuenta
+      ..notificationAppRules = [regla]
+      ..cardAccountRules = [
+        CardAccountRule(card: '••1234', accountId: cuenta).encode()
+      ]
+      ..paymentProcessedHashes = ['principal']
+      ..syncReminderEnabled = true
+      ..syncReminderWeekdays = [DateTime.monday]
+      ..backupEnabled = true
+      ..backupProvider = 'googleDrive'
+      ..backupHour = 7
+      ..backupMinute = 30
+      ..backupProviderConfigs = ['destino del principal']);
+    await destino.update((s) => s
+      ..themeMode = 'dark'
+      ..syncDeviceName = 'Mi vinculado'
+      ..paymentProcessedHashes = ['vinculado']
+      ..backupAnchorAt = ancla
+      ..backupProviderConfigs = ['destino propio']);
+    final actualizacionesLector = <bool>[];
+    final linked = LinkedSyncService(
+      linkedDb,
+      linkedEngine,
+      destino,
+      actualizarLector: (repo) async {
+        actualizacionesLector
+            .add((await repo.getOrCreate()).paymentReaderEnabled);
+      },
+    );
+    await linked.pair(host: '127.0.0.1', port: port, pin: '123456');
+
+    final primerSync = await linked.sync(host: '127.0.0.1', port: port);
+    expect(primerSync.ajustesRecibidos, isTrue);
+    final cuentaLocal =
+        (await linkedDb.accounts.filter().nameEqualTo('Banco').findFirst())!.id;
+    final categoriaLocal =
+        (await linkedDb.categories.filter().nameEqualTo('Compras').findFirst())!
+            .id;
+    expect(cuentaLocal, isNot(cuenta));
+    expect(categoriaLocal, isNot(categoria));
+    final ajustes = await destino.getOrCreate();
+    expect(ajustes.themeMode, 'dark');
+    expect(ajustes.amoled, isFalse);
+    expect(ajustes.hideAmounts, isTrue);
+    expect(ajustes.webDashboardCards, ['saldo']);
+    expect(ajustes.appLockEnabled, isFalse);
+    expect(ajustes.syncDeviceName, 'Mi vinculado');
+    expect(ajustes.syncIsAdmin, isFalse);
+    expect(ajustes.syncFixedPin, isEmpty);
+    expect(ajustes.totalBalanceAccountIds, [cuentaLocal]);
+    expect(ajustes.accountsCardIds, [cuentaLocal]);
+    expect(ajustes.subtotals.single.name, 'Ahorro');
+    expect(ajustes.subtotals.single.accountIds, [cuentaLocal]);
+    final informe = ReportConfig.decode(ajustes.reportConfig);
+    expect(informe.accountIds, [cuentaLocal]);
+    expect(informe.categoryIds, [categoriaLocal]);
+    expect(informe.pieChart, isTrue);
+    expect(ajustes.paymentDefaultAccountId, cuentaLocal);
+    expect(ajustes.notificationAppRules, [regla]);
+    expect(
+        CardAccountRule.tryDecode(ajustes.cardAccountRules.single)?.accountId,
+        cuentaLocal);
+    expect(ajustes.paymentProcessedHashes, ['vinculado']);
+    expect(ajustes.syncReminderEnabled, isTrue);
+    expect(ajustes.syncReminderWeekdays, [DateTime.monday]);
+    expect(ajustes.backupEnabled, isTrue);
+    expect(ajustes.backupProvider, 'googleDrive');
+    expect(ajustes.backupProviderConfigs, ['destino propio']);
+    expect(ajustes.backupAnchorAt, DateTime(2026, 1, 1, 7, 30));
+    expect((await principal.getOrCreate()).themeMode, 'light');
+
+    await principal.update((s) => s
+      ..balanceSubtotals = []
+      ..paymentReaderEnabled = false
+      ..paymentDefaultAccountId = 0
+      ..notificationAppRules = []
+      ..cardAccountRules = []);
+    final segundoSync = await linked.sync(host: '127.0.0.1', port: port);
+    expect(segundoSync.applied, 0);
+    expect(segundoSync.ajustesRecibidos, isTrue);
+    final actualizados = await destino.getOrCreate();
+    expect(actualizados.balanceSubtotals, isEmpty);
+    expect(actualizados.notificationAppRules, isEmpty);
+    expect(actualizados.cardAccountRules, isEmpty);
+    expect(actualizados.paymentDefaultAccountId, 0);
+    expect(actualizacionesLector, [true, false]);
   });
 
   test('rechaza peticiones de sync sin token válido', () async {

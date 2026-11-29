@@ -52,7 +52,7 @@ class VersionUpdateTile extends ConsumerWidget {
         : ' · ${DateFormat('d MMM, HH:mm', 'es_ES').format(estado.lastCheckedAt!)}';
     final descripcion = switch (estado.phase) {
       'disponible' => 'v$version disponible · Ver cambios',
-      'esperando_wifi' => 'v$version esperando Wi-Fi · Ver cambios',
+      'en_espera' => 'v$version · Descarga en espera',
       'descargando' => 'Descargando v$version · Ver cambios',
       'lista' => 'v$version lista para instalar · Ver cambios',
       'error' => estado.message ?? 'Falló la actualización',

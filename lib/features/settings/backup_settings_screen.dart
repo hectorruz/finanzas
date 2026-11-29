@@ -30,8 +30,10 @@ class BackupSettingsScreen extends ConsumerWidget {
           SwitchListTile(
             secondary: const Icon(Icons.cloud_sync_outlined),
             title: const Text('Copias automáticas'),
-            subtitle: const Text(
-                'Sube una copia de tus datos según la frecuencia que elijas'),
+            subtitle: Text(s.backupEnabled &&
+                    !s.activeBackupConfig.conexionConfigurada
+                ? 'Conecta el proveedor en este teléfono para empezar a copiar'
+                : 'Sube una copia de tus datos según la frecuencia que elijas'),
             value: s.backupEnabled,
             onChanged: (v) async {
               await repo.update((x) {

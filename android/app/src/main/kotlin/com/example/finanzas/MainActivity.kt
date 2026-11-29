@@ -110,7 +110,7 @@ class MainActivity : FlutterFragmentActivity() {
         AlmacenActualizaciones.preferencias(this)
             .registerOnSharedPreferenceChangeListener(cambiosActualizaciones)
         ProgramadorActualizaciones.programar(this)
-        GestorActualizaciones.executor.execute { GestorActualizaciones.limpiarTrasInstalar(this) }
+        GestorActualizaciones.executor.execute { GestorActualizaciones.recuperarAlArrancar(this) }
     }
 
     private fun responderActualizacion(result: MethodChannel.Result, accion: () -> Any?) {

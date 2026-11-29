@@ -27,6 +27,21 @@ class ValidadorApkTest {
     }
 
     @Test
+    fun `el móvil actualizado puede enviar la misma release al reloj`() {
+        val version = VersionSemantica(1, 0, 1)
+        val movil = instalada.copy(version = version.toString(), versionCode = 10_001)
+        val wear = movil.copy(requiereWatch = true, versionCode = 110_001)
+
+        assertTrue(ValidadorApk.validarMetadatos(movil, wear, version, paraWear = true).valido)
+        assertEquals(
+            "La actualización no es posterior a la instalada",
+            ValidadorApk.validarMetadatos(
+                wear, wear.copy(versionCode = 110_002), version, paraWear = true,
+            ).mensaje,
+        )
+    }
+
+    @Test
     fun `rechaza paquete firma versión y versionCode incorrectos`() {
         val casos = listOf(
             instalada.copy(

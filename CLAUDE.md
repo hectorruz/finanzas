@@ -263,12 +263,13 @@ adelantarlo unos minutos y eso haría que se saltase un día. Tras `force-stop`,
 reanuda jobs hasta abrir la app. Los fallos de comprobación reintentan tras 6 h.
 Al encontrar una versión posterior, Android notifica y el móvil muestra un aviso
 con sus cambios. **Recordar más tarde** aplaza el aviso de esa versión 24 h.
-**Actualizar** encola ambos APK en `DownloadManager` con restricción Wi-Fi.
+**Actualizar** encola ambos APK en `DownloadManager`, que admite Wi-Fi y datos móviles.
 La descarga persiste entre procesos y reinicios, y el diálogo conserva las notas
-al esperar Wi-Fi, durante la descarga y hasta que el APK móvil está verificado.
+desde la espera de conexión hasta que el APK móvil está verificado.
 El estado y el acceso al diálogo también están en Ajustes. Solo se aceptan assets exactos
 `finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk` con digest de GitHub, paquete
-`com.example.finanzas`, versión superior y el certificado instalado. Notificaciones:
+`com.example.finanzas` y el certificado instalado. Cada dispositivo exige una versión
+superior a la que tiene instalada. Notificaciones:
 estado `820000000`, lista `820000001`, error `820000002`.
 
 `CHANGELOG.md` es la fuente del Registro de cambios de Ajustes en el móvil y en
@@ -276,10 +277,14 @@ la webapp. Antes de publicar una versión, añade allí su sección `## vX.Y.Z` 
 viñetas. El workflow extrae esa sección para el cuerpo de la GitHub Release y
 el actualizador lee ese cuerpo para mostrar los cambios antes de instalar.
 
-El APK Wear validado se publica como Asset persistente en
+El APK Wear se descarga como archivo de traslado en un directorio propio, fuera de
+Descargas y del proveedor del instalador móvil. El teléfono lo valida en caché privada
+y lo publica como Asset persistente en
 `/finanzas/wear/v1/updates/<version>`. `ReceptorActualizacionWear` puede despertar con la
 interfaz cerrada, lo copia a almacenamiento privado, repite todas las verificaciones y
-avisa en el reloj. Android/One UI siempre muestran su confirmación; si falta el permiso
+avisa en el reloj. El envío puede continuar después de instalar la misma release en
+el teléfono. Antes de abrir el instalador, cada dispositivo comprueba el tipo de APK.
+Android/One UI siempre muestran su confirmación; si falta el permiso
 de origen desconocido se abre su ajuste. La v1.0.0 es el bootstrap manual en ambos
 dispositivos; el receptor permite el flujo automático desde v1.0.1.
 
@@ -327,6 +332,17 @@ sondea (`GET /sync/session/{id}`) hasta recoger el estado autoritativo. La UI
 El tráfico es **HTTP plano en la LAN (sin cifrar)**: aceptable en red doméstica,
 protegido por token; queda pendiente TLS autofirmado.
 
+**Ajustes del principal:** cada sesión confirmada incluye las preferencias
+autoritativas, aunque no haya movimientos nuevos. `SyncSettingsCodec` convierte
+las referencias de los subtotales, las tarjetas del panel, los filtros de
+informes y las reglas de pago a UUID. El vinculado las resuelve tras aplicar
+las entidades, en la misma transacción que el watermark. Así los ajustes
+hechos desde la webapp en el principal también llegan al otro móvil.
+`themeMode` (claro, oscuro o sistema) se conserva en cada dispositivo.
+El bloqueo solo se activa si el teléfono admite una credencial local.
+La identidad, el servidor, los permisos Android y el estado de ejecución
+pertenecen a cada dispositivo.
+
 **Revisión solo si hay conflicto:** `LanSyncServer._handleChangelog` auto-finaliza
 la sesión en el momento (con `SyncDecisions()` por defecto, que **acepta** todas
 las altas y actualizaciones limpias — ver `SyncEngine._resolveApproved`) siempre
@@ -372,9 +388,10 @@ host=..;port=..;pin=..`, `_PairingInfo`) se puede escanear desde el vinculado
 en vez de teclearlo.
 
 **Recordatorio + auto-sync silencioso:** el admin puede programar un aviso
-local diario o en días concretos (`AppSettings.syncReminder*`, local, no se
-sincroniza ni se respalda; `SyncReminderService` + `sync_reminder_planner.dart`)
-que al tocarlo abre la pantalla de sync. El vinculado, en cambio, intenta
+diario o en días concretos (`AppSettings.syncReminder*`, programado localmente
+por `SyncReminderService` y `sync_reminder_planner.dart`) que al tocarlo abre la
+pantalla de sync. La preferencia viaja por LAN y queda fuera del backup. El
+vinculado intenta
 sincronizar solo (silencioso, mejor esfuerzo) al abrir o reanudar la app
 (`LinkedSyncService.tryBackgroundSyncAll`, `app.dart`), para no depender de que
 la persona entre a propósito a la pantalla de sync cada vez. Ambas features de
@@ -532,9 +549,11 @@ Lee las notificaciones de pago del móvil y **crea el gasto automáticamente**
 (`lib/features/payments/`). Google Wallet
 (`com.google.android.apps.walletnfcrel`) funciona sin configurar; además se
 pueden añadir **otras apps** definiendo *dónde buscar* cada dato con regex por
-campo. Todo son ajustes **locales** de este dispositivo (no se sincronizan ni se
-respaldan): `AppSettings.paymentReaderEnabled`, `paymentDefaultAccountId`,
-`paymentProcessedHashes`, `notificationAppRules`, `cardAccountRules`.
+campo. El principal sincroniza la activación, la cuenta por defecto y las
+reglas de apps y tarjetas con el vinculado. Tras aplicar los ajustes, el
+vinculado actualiza el filtro de su servicio nativo y del reloj asociado.
+Cada teléfono concede su propio permiso Android y conserva sus huellas
+`paymentProcessedHashes`. La copia JSON sigue excluyendo el lector de pagos.
 
 **Nativo (Android):** `PaymentNotificationListenerService.kt` es un
 `NotificationListenerService` que, para los paquetes configurados, bufferiza
@@ -640,15 +659,13 @@ lo mismo; es inherente a la plataforma.
 
 Sube automáticamente el JSON de `BackupService.exportJson()` a **Nextcloud**
 (WebDAV) o **Google Drive** (REST), con frecuencia configurable, y permite
-restaurar desde una copia remota (`lib/features/backup/`). Todo son ajustes
-**locales** de `AppSettings` (no se sincronizan ni se respaldan — meter el estado
-de las copias dentro de las propias copias no tendría sentido): `backupEnabled`,
-`backupProvider`, `backupFrequency` + `backupEvery`, `backupHour/Minute`,
-`backupAnchorAt`, `backupLastRunAt/AttemptAt`, `backupLastResult`,
-`backupConsecutiveFailures`, `backupKeepLast`, `backupWifiOnly`,
-`backupProviderConfigs` (lista de `BackupProviderConfig` serializados, uno por
-proveedor). El JSON **no se cifra**: es restaurable a mano aunque la app
-desaparezca (decisión explícita).
+restaurar desde una copia remota (`lib/features/backup/`). El principal comparte
+la activación, el proveedor elegido, el horario, la retención y la preferencia
+Wi-Fi. Cada dispositivo configura su conexión con el proveedor y conserva sus
+credenciales, el ancla del calendario, el historial y el estado de los
+reintentos. Las copias automáticas esperan a que la conexión local esté
+configurada. El JSON de copia excluye estos ajustes y se puede restaurar a mano
+aunque la app desaparezca.
 
 **Frecuencia = enum + "cada N", como `RecurringRule`:** `BackupFrequency
 {daily, weekly, monthly}` × `backupEvery`. **Trimestral = `monthly` × 3** — una

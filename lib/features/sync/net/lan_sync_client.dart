@@ -19,10 +19,16 @@ class ChangelogResult {
 }
 
 class SessionResult {
-  SessionResult({required this.status, this.authoritative, this.newWatermark});
+  SessionResult({
+    required this.status,
+    this.authoritative,
+    this.newWatermark,
+    this.settings,
+  });
   final SyncSessionStatus status;
   final List<EntityChange>? authoritative;
   final DateTime? newWatermark;
+  final Map<String, dynamic>? settings;
 }
 
 /// Cliente HTTP del vinculado hacia el servidor del admin en la LAN.
@@ -99,6 +105,7 @@ class LanSyncClient {
       newWatermark: m['newWatermark'] == null
           ? null
           : DateTime.parse(m['newWatermark'] as String),
+      settings: m['settings'] as Map<String, dynamic>?,
     );
   }
 

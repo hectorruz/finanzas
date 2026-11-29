@@ -26,12 +26,12 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Dashboard** | Rejilla de tarjetas configurable (saldo total, saldos por cuenta, comparativa mensual, últimos movimientos, alta rápida, escanear ticket, objetivos) y **modo privacidad** (el ojo de la barra superior oculta todos los importes). |
 | **Objetivos** | Metas de ahorro con dos modos de planificación: aporto X €/mes → fecha estimada, o fijo la fecha → aporte mensual necesario. |
 | **Informes** | Informe con portada de tarjetas personalizable, evolución temporal, rankings por categoría/cuenta/concepto y desglose de categorías principales y subcategorías configurable; incluye medias, récords y comparativa con el periodo anterior y se exporta a **PDF** y a **Excel**. Los gastos aplazados se imputan exclusivamente por su fecha de cobro. |
-| **Sincronización LAN** | Dos móviles (principal ↔ vinculado) se sincronizan por Wi-Fi con emparejamiento por PIN o QR. **Ningún cambio se pisa en silencio**: los conflictos los resuelve una persona en una pantalla de revisión. |
+| **Sincronización LAN** | Dos móviles (principal ↔ vinculado) se sincronizan por Wi-Fi con emparejamiento por PIN o QR. El vinculado adopta los ajustes del principal, incluidos subtotales y detección de pagos, y conserva su tema claro u oscuro. Los conflictos en los datos se resuelven en una pantalla de revisión. |
 | **Webapp de escritorio** | El propio móvil sirve una app web completa: abre `http://<ip-del-móvil>:<puerto>` desde cualquier navegador de la misma Wi-Fi. |
 | **Copias de seguridad** | Export/import JSON manual y copias automáticas a **Nextcloud** (WebDAV) o **Google Drive**, con frecuencia, retención y aviso de fallo. |
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
 | **Alta rápida** | Tile de Ajustes rápidos que abre un popup translúcido para apuntar un gasto sin abrir la app ni pasar el bloqueo. |
-| **Actualizaciones** | Busca nuevas versiones cada día. El aviso muestra los cambios y permite actualizar por Wi-Fi o recordar en 24 horas. El historial de versiones está en Ajustes. |
+| **Actualizaciones** | Busca nuevas versiones cada día. El aviso muestra los cambios y permite actualizar por Wi-Fi o datos móviles, o recordar en 24 horas. El historial de versiones está en Ajustes. |
 | **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, captura de pagos hechos con el reloj usando las reglas del móvil, edición, borrado, cola sin conexión y privacidad propia. |
 
 ---
@@ -125,8 +125,9 @@ accidente una APK con una identidad de depuración incompatible.
 La app consulta las releases públicas sin guardar un token. Solo acepta tags
 `vMAJOR.MINOR.PATCH`, nombres de APK exactos, digest SHA-256 de GitHub, el mismo
 `applicationId`/certificado y una versión superior. Al pulsar **Actualizar** se
-encolan los APK del móvil y del reloj por Wi-Fi. El diálogo conserva los cambios
-durante la descarga y ofrece **Instalar** cuando el APK móvil se ha verificado.
+descargan los APK del móvil y del reloj por Wi-Fi o datos móviles. El diálogo conserva
+los cambios durante la descarga y ofrece **Instalar** para el APK del teléfono verificado.
+El APK Wear se envía al reloj vinculado para confirmar allí su instalación.
 **Recordar más tarde** aplaza el aviso 24 horas. Puedes volver a abrirlo en
 **Ajustes → Actualizaciones**. El **Registro de cambios** también está en los
 ajustes de la webapp de escritorio. Android exige autorizar una vez la

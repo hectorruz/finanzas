@@ -73,6 +73,13 @@ class BackupProviderConfig {
   /// cada copia. Vacío = aún no se conoce (se busca o se crea).
   final String folderId;
 
+  bool get conexionConfigurada => switch (provider) {
+        BackupProvider.nextcloud => baseUrl.trim().isNotEmpty &&
+            user.trim().isNotEmpty &&
+            password.isNotEmpty,
+        BackupProvider.googleDrive => account.isNotEmpty,
+      };
+
   BackupProviderConfig copyWith({
     String? baseUrl,
     String? user,
@@ -225,7 +232,7 @@ class AppSettings {
   /// Nombre legible de este dispositivo, mostrado al par al emparejar/sincronizar.
   String syncDeviceName = '';
 
-  // --- Ajustes del servidor (local: no se sincroniza ni se respalda) ---
+  // --- Ajustes de conexión y servidor (locales) ---
 
   /// Puerto en el que escucha el servidor del admin. 0/ inválido → puerto por
   /// defecto (`SyncProtocol.defaultPort`, 8422).
@@ -253,9 +260,11 @@ class AppSettings {
   /// cuando la persona entra a propósito a la pantalla de sync.
   bool syncLinkedAutoSyncEnabled = true;
 
+  // --- Recordatorio de sincronización ---
+
   /// Aviso local (recordatorio) para revisar la sincronización a una hora fija.
-  /// Solo tiene efecto en el admin (es quien revisa). Local: no se sincroniza
-  /// ni se incluye en el backup (es preferencia de este dispositivo).
+  /// Solo tiene efecto en el admin (es quien revisa). Se comparte por LAN
+  /// como preferencia y queda fuera del backup.
   bool syncReminderEnabled = false;
 
   /// Hora/minuto del aviso (24h, hora local del dispositivo).
@@ -267,8 +276,8 @@ class AppSettings {
   List<int> syncReminderWeekdays = [];
 
   // --- Lectura de notificaciones de pago (Google Wallet + apps personalizadas).
-  //     Local: no se sincroniza ni se respalda (es permiso/preferencia de este
-  //     dispositivo) ---
+  //     El principal comparte la configuración por LAN. El permiso de Android
+  //     y las huellas de pagos procesados pertenecen a cada dispositivo. ---
 
   /// Si se leen las notificaciones de pago para crear el gasto automáticamente.
   bool paymentReaderEnabled = false;
@@ -293,9 +302,8 @@ class AppSettings {
   List<String> cardAccountRules = [];
 
   // --- Copias de seguridad en la nube.
-  //     Local: no se sincroniza ni se respalda (son credenciales y preferencias
-  //     de este dispositivo; además, meter el estado de las copias dentro de las
-  //     propias copias no tendría sentido) ---
+  //     La política de copias se comparte por LAN. Los datos de conexión,
+  //     las credenciales y el estado de ejecución son locales. ---
 
   /// Si se suben copias automáticas a la nube.
   bool backupEnabled = false;

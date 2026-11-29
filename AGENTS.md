@@ -124,8 +124,11 @@ renombras o los "limpias" por parecer código muerto, **rompes features enteras*
   `deletedAt == null`. Guardar = pasar por el repositorio, que sella con `stampForSave`.
 - **Sincronización:** ningún cambio se descarta en silencio; los timestamps solo *detectan*
   qué cambió, y un conflicto real lo resuelve una persona en la pantalla de revisión.
-- **Ajustes locales vs. sincronizados:** identidad de sync, servidor, lector de pagos y
-  credenciales de copias son **locales** — no viajan por sync ni por el JSON de backup.
+- **Ajustes locales vs. sincronizados:** el principal comparte las preferencias de
+  la app, incluidas las reglas de pago. El modo claro/oscuro, la identidad de sync,
+  el servidor, los permisos de Android, las huellas de pagos procesados y las
+  credenciales de copias son locales al sincronizar. La configuración de pagos y
+  de copias queda fuera del JSON de backup.
   `BackupService.importJson` **muta** la fila de `settings` existente en vez de crear una
   nueva, justo para no borrarlos (hay test de regresión).
 - **Importes en pantalla:** usa `MoneyText`, que respeta el modo privacidad
