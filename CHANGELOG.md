@@ -1,9 +1,8 @@
 # Registro de cambios
 
-## Sin publicar
+## v1.7.0
 
-### Correcciones de errores
-
+- Los objetivos pueden tener una cuenta independiente cuyo saldo marca el progreso. Las transferencias recurrentes ajustan la última cuota y se pausan al completar el objetivo.
 - Se corrigió un fallo que hacía que el móvil descargara la APK de Wear OS aunque no hubiera ningún reloj vinculado.
 - Se corrigió un fallo que dejaba instaladores antiguos en el móvil y en el reloj después de actualizar Finanzas.
 
