@@ -1,5 +1,11 @@
 # Registro de cambios
 
+## v1.6.0
+
+- En Sincronización Wi-Fi → Qué sincronizar puedes elegir secciones completas o ajustar 59 opciones por separado. Actualiza ambos móviles para usar esta función.
+- Solo se comparte lo que permitan ambos móviles. Al desmarcar una opción conservas los datos locales y al reactivarla recuperas los cambios pendientes.
+- Antes de borrar los datos al emparejar, Finanzas comprueba el PIN y que ambos móviles permitan sincronizar todas las colecciones.
+
 ## v1.5.0
 
 - Se corrigió el aviso de actualización que podía quedarse en «Descargando». Finanzas recupera y verifica las descargas completadas aunque Android omita el aviso de fin.
