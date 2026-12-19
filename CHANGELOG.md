@@ -1,5 +1,12 @@
 # Registro de cambios
 
+## Sin publicar
+
+### Correcciones de errores
+
+- Se corrigió un fallo que hacía que el móvil descargara la APK de Wear OS aunque no hubiera ningún reloj vinculado.
+- Se corrigió un fallo que dejaba instaladores antiguos en el móvil y en el reloj después de actualizar Finanzas.
+
 ## v1.6.0
 
 - En Sincronización Wi-Fi → Qué sincronizar puedes elegir secciones completas o ajustar 59 opciones por separado. Actualiza ambos móviles para usar esta función.

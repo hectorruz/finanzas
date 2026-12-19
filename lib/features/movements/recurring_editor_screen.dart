@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import '../../shared/widgets/goal_account.dart';
+import '../../data/repositories/goal_repository.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../data/models/enums.dart';
@@ -22,8 +24,7 @@ class RecurringEditorScreen extends ConsumerStatefulWidget {
       _RecurringEditorScreenState();
 }
 
-class _RecurringEditorScreenState
-    extends ConsumerState<RecurringEditorScreen> {
+class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
 
@@ -33,6 +34,7 @@ class _RecurringEditorScreenState
   int? _cents;
   DateTime _nextDate = DateTime.now();
   DateTime? _endDate;
+  String? _destino;
   int? _accountId;
   int? _categoryId;
   bool _active = true;
@@ -61,6 +63,7 @@ class _RecurringEditorScreenState
         _nextDate = rule.nextDate;
         _endDate = rule.endDate;
         _accountId = rule.accountId;
+        _destino = rule.destinationUuid;
         _categoryId = rule.categoryId;
         _active = rule.active;
         _notifyEnabled = rule.notifyEnabled;
@@ -94,6 +97,7 @@ class _RecurringEditorScreenState
       ..nextDate = _nextDate
       ..endDate = _endDate
       ..accountId = _accountId!
+      ..destinationUuid = _type == TransactionType.transfer ? _destino : null
       ..categoryId = _type == TransactionType.transfer ? null : _categoryId
       ..active = _active
       ..notifyEnabled = _notifyEnabled
@@ -115,8 +119,25 @@ class _RecurringEditorScreenState
     if (mounted) Navigator.of(context).pop();
   }
 
+  Map<String, String> get _destinos {
+    final cuentas = ref.watch(accountsProvider).valueOrNull ?? const [];
+    final metas = ref.watch(goalsProvider).valueOrNull ?? const [];
+    final disponibles = {
+      for (final a in cuentas)
+        if (a.id != _accountId && !a.archived) a.uuid
+    };
+    return {
+      for (final g in metas)
+        if (disponibles.contains(g.savingsAccountUuid))
+          g.savingsAccountUuid!: g.name
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final destinos = _type == TransactionType.transfer
+        ? _destinos
+        : const <String, String>{};
     final accounts = ref.watch(accountsProvider).valueOrNull ?? const [];
     final categories = (ref.watch(categoriesProvider).valueOrNull ?? const [])
         .where((c) =>
@@ -128,7 +149,8 @@ class _RecurringEditorScreenState
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(_existing == null ? 'Nueva recurrente' : 'Editar recurrente'),
+        title:
+            Text(_existing == null ? 'Nueva recurrente' : 'Editar recurrente'),
         actions: [
           if (_existing != null)
             IconButton(
@@ -156,17 +178,19 @@ class _RecurringEditorScreenState
                   ),
                   const SizedBox(height: 16),
                   SegmentedButton<TransactionType>(
+                    showSelectedIcon: false,
                     segments: const [
                       ButtonSegment(
-                          value: TransactionType.expense,
-                          label: Text('Gasto')),
+                          value: TransactionType.transfer,
+                          label: Text('Objetivo')),
+                      ButtonSegment(
+                          value: TransactionType.expense, label: Text('Gasto')),
                       ButtonSegment(
                           value: TransactionType.income,
                           label: Text('Ingreso')),
                     ],
                     selected: {_type},
-                    onSelectionChanged: (s) =>
-                        setState(() => _type = s.first),
+                    onSelectionChanged: (s) => setState(() => _type = s.first),
                   ),
                   const SizedBox(height: 16),
                   AmountField(
@@ -178,7 +202,7 @@ class _RecurringEditorScreenState
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<RecurringFrequency>(
-                          value: _frequency,
+                          initialValue: _frequency,
                           decoration:
                               const InputDecoration(labelText: 'Frecuencia'),
                           items: const [
@@ -195,8 +219,8 @@ class _RecurringEditorScreenState
                                 value: RecurringFrequency.yearly,
                                 child: Text('Anual')),
                           ],
-                          onChanged: (v) => setState(
-                              () => _frequency = v ?? _frequency),
+                          onChanged: (v) =>
+                              setState(() => _frequency = v ?? _frequency),
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -204,11 +228,12 @@ class _RecurringEditorScreenState
                         width: 90,
                         child: TextFormField(
                           initialValue: '$_interval',
+                          validator: (v) => (int.tryParse(v ?? '') ?? 0) < 1
+                              ? 'Mín. 1'
+                              : null,
                           keyboardType: TextInputType.number,
-                          decoration:
-                              const InputDecoration(labelText: 'Cada'),
-                          onChanged: (v) =>
-                              _interval = int.tryParse(v) ?? 1,
+                          decoration: const InputDecoration(labelText: 'Cada'),
+                          onChanged: (v) => _interval = int.tryParse(v) ?? 1,
                         ),
                       ),
                     ],
@@ -230,12 +255,20 @@ class _RecurringEditorScreenState
                     items: PickerItem.fromAccounts(accounts),
                     value: _accountId,
                     onChanged: (v) => setState(() => _accountId = v),
-                    labelText: 'Cuenta',
+                    labelText: _type == TransactionType.transfer
+                        ? 'Cuenta de origen'
+                        : 'Cuenta',
                     sheetTitle: 'Selecciona cuenta',
                     prefixIcon: Icons.account_balance_wallet,
-                    validator: (v) => v == null ? 'Selecciona una cuenta' : null,
+                    validator: (v) =>
+                        v == null ? 'Selecciona una cuenta' : null,
                   ),
                   const SizedBox(height: 16),
+                  if (_type == TransactionType.transfer)
+                    DestinoObjetivo(
+                        destinos: destinos,
+                        valor: _destino,
+                        onChanged: (v) => setState(() => _destino = v)),
                   ListTile(
                     shape: RoundedRectangleBorder(
                       side: BorderSide(
@@ -244,8 +277,8 @@ class _RecurringEditorScreenState
                     ),
                     leading: const Icon(Icons.event_repeat),
                     title: const Text('Próxima fecha'),
-                    trailing: Text(
-                        DateFormat('d MMM yyyy', 'es').format(_nextDate)),
+                    trailing:
+                        Text(DateFormat('d MMM yyyy', 'es').format(_nextDate)),
                     onTap: () async {
                       final picked = await showDatePicker(
                         context: context,
@@ -270,7 +303,7 @@ class _RecurringEditorScreenState
                   ),
                   if (_notifyEnabled) ...[
                     DropdownButtonFormField<int>(
-                      value: _notifyDaysBefore <= 1 ? _notifyDaysBefore : 2,
+                      initialValue: _notifyDaysBefore <= 1 ? _notifyDaysBefore : 2,
                       decoration: const InputDecoration(
                         labelText: 'Antelación',
                         prefixIcon: Icon(Icons.notifications_outlined),
@@ -278,10 +311,13 @@ class _RecurringEditorScreenState
                       items: const [
                         DropdownMenuItem(value: 0, child: Text('El mismo día')),
                         DropdownMenuItem(value: 1, child: Text('El día antes')),
-                        DropdownMenuItem(value: 2, child: Text('Personalizada')),
+                        DropdownMenuItem(
+                            value: 2, child: Text('Personalizada')),
                       ],
                       onChanged: (v) => setState(() => _notifyDaysBefore =
-                          v == 2 ? (_notifyDaysBefore > 1 ? _notifyDaysBefore : 3) : (v ?? 0)),
+                          v == 2
+                              ? (_notifyDaysBefore > 1 ? _notifyDaysBefore : 3)
+                              : (v ?? 0)),
                     ),
                     if (_notifyDaysBefore > 1)
                       Padding(
@@ -329,4 +365,3 @@ class _RecurringEditorScreenState
     );
   }
 }
-

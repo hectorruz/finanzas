@@ -3,7 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/money/money.dart';
+import '../../shared/widgets/money_text.dart';
 import '../../core/router/app_router.dart';
 import '../../data/models/enums.dart';
 import '../../data/models/recurring_rule.dart';
@@ -43,10 +43,15 @@ class RecurringScreen extends ConsumerWidget {
             itemCount: list.length,
             itemBuilder: (_, i) {
               final r = list[i];
+              final transfer = r.type == TransactionType.transfer;
               final isExpense = r.type == TransactionType.expense;
               return ListTile(
                 leading: CircleAvatar(
-                  child: Icon(isExpense ? Icons.south : Icons.north),
+                  child: Icon(transfer
+                      ? Icons.savings_outlined
+                      : isExpense
+                          ? Icons.south
+                          : Icons.north),
                 ),
                 title: Text(r.name),
                 subtitle: Text(
@@ -54,17 +59,18 @@ class RecurringScreen extends ConsumerWidget {
                   '${DateFormat('d MMM yyyy', 'es').format(r.nextDate)}'
                   '${r.active ? '' : ' · Pausada'}',
                 ),
-                trailing: Text(
-                  Money(r.amountCents).format(),
+                trailing: MoneyText(
+                  r.amountCents,
                   style: TextStyle(
-                    color: isExpense
-                        ? Theme.of(context).colorScheme.error
-                        : Colors.green.shade600,
+                    color: transfer
+                        ? Theme.of(context).colorScheme.primary
+                        : isExpense
+                            ? Theme.of(context).colorScheme.error
+                            : Colors.green.shade600,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-                onTap: () =>
-                    context.push(Routes.recurringEditor, extra: r.id),
+                onTap: () => context.push(Routes.recurringEditor, extra: r.id),
               );
             },
           );

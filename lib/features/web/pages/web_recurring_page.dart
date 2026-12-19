@@ -72,7 +72,8 @@ class WebRecurringPage extends ConsumerWidget {
                 ],
               );
             }
-            return Column(children: [list, const SizedBox(height: 16), timeline]);
+            return Column(
+                children: [list, const SizedBox(height: 16), timeline]);
           });
         },
       ),
@@ -106,8 +107,7 @@ class _RulesList extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
         children: [
-          for (final r in rules)
-            _ruleTile(context, ref, r, categories),
+          for (final r in rules) _ruleTile(context, ref, r, categories),
         ],
       ),
     );
@@ -116,13 +116,16 @@ class _RulesList extends ConsumerWidget {
   Widget _ruleTile(BuildContext context, WidgetRef ref, RecurringDto r,
       Map<int, CategoryDto> categories) {
     final scheme = Theme.of(context).colorScheme;
+    final transfer = r.type == TransactionType.transfer;
     final isIncome = r.type == TransactionType.income;
     final cat = r.categoryId != null ? categories[r.categoryId] : null;
     return ListTile(
       leading: WebColorDot(
-        colorValue: cat?.colorValue ?? (isIncome ? 0xFF4CAF50 : 0xFFF44336),
-        icon: webIconFor(cat?.iconName ?? 'autorenew',
-            fallback: Icons.autorenew),
+        colorValue: transfer
+            ? 0xFF1976D2
+            : cat?.colorValue ?? (isIncome ? 0xFF4CAF50 : 0xFFF44336),
+        icon:
+            webIconFor(cat?.iconName ?? 'autorenew', fallback: Icons.autorenew),
       ),
       title: Text(r.name,
           style: TextStyle(
@@ -136,9 +139,13 @@ class _RulesList extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           WebMoneyText(
-            isIncome ? r.amountCents : -r.amountCents,
-            signed: true,
-            color: isIncome ? Colors.green : scheme.error,
+            transfer || isIncome ? r.amountCents : -r.amountCents,
+            signed: !transfer,
+            color: transfer
+                ? scheme.primary
+                : isIncome
+                    ? Colors.green
+                    : scheme.error,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
           Switch(
@@ -159,6 +166,7 @@ class _RulesList extends ConsumerWidget {
                       accountId: r.accountId,
                       categoryId: r.categoryId,
                       notifyEnabled: r.notifyEnabled,
+                      destinationUuid: r.destinationUuid,
                       notifyDaysBefore: r.notifyDaysBefore,
                       notifyHour: r.notifyHour,
                       notifyMinute: r.notifyMinute,
@@ -170,8 +178,7 @@ class _RulesList extends ConsumerWidget {
         ],
       ),
       onTap: () => showDialog(
-          context: context,
-          builder: (_) => WebRecurringDialog(existing: r)),
+          context: context, builder: (_) => WebRecurringDialog(existing: r)),
     );
   }
 }
@@ -206,8 +213,8 @@ class _Timeline extends ConsumerWidget {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: _mini(
-                    context, 'Gastos', expense, Theme.of(context).colorScheme.error),
+                child: _mini(context, 'Gastos', expense,
+                    Theme.of(context).colorScheme.error),
               ),
             ],
           ),
@@ -239,6 +246,7 @@ class _Timeline extends ConsumerWidget {
   }
 
   Widget _occTile(BuildContext context, RecurringOccurrence o) {
+    final transfer = o.rule.type == TransactionType.transfer;
     final income = o.signedCents > 0;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -253,9 +261,13 @@ class _Timeline extends ConsumerWidget {
             child: Text(o.rule.name, overflow: TextOverflow.ellipsis),
           ),
           WebMoneyText(
-            o.signedCents,
-            signed: true,
-            color: income ? Colors.green : Theme.of(context).colorScheme.error,
+            transfer ? o.rule.amountCents : o.signedCents,
+            signed: !transfer,
+            color: transfer
+                ? Theme.of(context).colorScheme.primary
+                : income
+                    ? Colors.green
+                    : Theme.of(context).colorScheme.error,
             style: const TextStyle(fontWeight: FontWeight.w600),
           ),
         ],

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/goal_account.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -15,8 +17,7 @@ class WebRecurringDialog extends ConsumerStatefulWidget {
   final RecurringDto? existing;
 
   @override
-  ConsumerState<WebRecurringDialog> createState() =>
-      _WebRecurringDialogState();
+  ConsumerState<WebRecurringDialog> createState() => _WebRecurringDialogState();
 }
 
 class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
@@ -29,6 +30,7 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
   DateTime _nextDate = DateTime.now();
   DateTime? _endDate;
   bool _active = true;
+  String? _destino;
   int? _accountId;
   int? _categoryId;
   bool _notify = false;
@@ -51,6 +53,7 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
     _endDate = e?.endDate;
     _active = e?.active ?? true;
     _accountId = e?.accountId;
+    _destino = e?.destinationUuid;
     _categoryId = e?.categoryId;
     _notify = e?.notifyEnabled ?? false;
     _daysBefore = e?.notifyDaysBefore ?? 1;
@@ -65,7 +68,14 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  Future<void> _save(Map<String, String> destinos) async {
+    if (_type == TransactionType.transfer &&
+        (!destinos.containsKey(_destino) ||
+            (int.tryParse(_interval.text.trim()) ?? 0) <= 0)) {
+      setState(
+          () => _error = 'Elige un objetivo válido y un intervalo positivo');
+      return;
+    }
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Pon un nombre');
@@ -94,6 +104,7 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
       endDate: _endDate,
       active: _active,
       accountId: _accountId!,
+      destinationUuid: _type == TransactionType.transfer ? _destino : null,
       categoryId: _type == TransactionType.transfer ? null : _categoryId,
       notifyEnabled: _notify,
       notifyDaysBefore: _daysBefore,
@@ -132,8 +143,25 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
         RecurringFrequency.yearly => 'Años',
       };
 
+  Map<String, String> get _destinos {
+    final cuentas = ref.watch(webAccountsProvider).valueOrNull ?? const [];
+    final metas = ref.watch(webGoalsProvider).valueOrNull ?? const [];
+    final disponibles = {
+      for (final a in cuentas)
+        if (a.id != _accountId && !a.archived) a.uuid
+    };
+    return {
+      for (final g in metas)
+        if (disponibles.contains(g.savingsAccountUuid))
+          g.savingsAccountUuid!: g.name
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
+    final destinos = _type == TransactionType.transfer
+        ? _destinos
+        : const <String, String>{};
     final kind = _type == TransactionType.income
         ? CategoryKind.income
         : CategoryKind.expense;
@@ -161,7 +189,10 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
               ),
               const SizedBox(height: 16),
               SegmentedButton<TransactionType>(
+                showSelectedIcon: false,
                 segments: const [
+                  ButtonSegment(
+                      value: TransactionType.transfer, label: Text('Objetivo')),
                   ButtonSegment(
                       value: TransactionType.expense, label: Text('Gasto')),
                   ButtonSegment(
@@ -208,7 +239,8 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
                       decoration: const InputDecoration(isDense: true),
                       items: [
                         for (final f in RecurringFrequency.values)
-                          DropdownMenuItem(value: f, child: Text(_freqLabel(f))),
+                          DropdownMenuItem(
+                              value: f, child: Text(_freqLabel(f))),
                       ],
                       onChanged: (v) =>
                           setState(() => _frequency = v ?? _frequency),
@@ -218,21 +250,31 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
               ),
               const SizedBox(height: 12),
               WebAccountPicker(
+                label: _type == TransactionType.transfer
+                    ? 'Cuenta de origen'
+                    : 'Cuenta',
                 value: _accountId,
                 onChanged: (v) => setState(() => _accountId = v),
               ),
               const SizedBox(height: 12),
-              WebCategoryPicker(
-                value: _categoryId,
-                kind: kind,
-                onChanged: (v) => setState(() => _categoryId = v),
-              ),
+              if (_type == TransactionType.transfer)
+                DestinoObjetivo(
+                    destinos: destinos,
+                    valor: _destino,
+                    onChanged: (v) => setState(() => _destino = v))
+              else
+                WebCategoryPicker(
+                  value: _categoryId,
+                  kind: kind,
+                  onChanged: (v) => setState(() => _categoryId = v),
+                ),
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.event),
                 title: const Text('Próxima fecha'),
-                trailing: Text(DateFormat('d MMM yyyy', 'es').format(_nextDate)),
+                trailing:
+                    Text(DateFormat('d MMM yyyy', 'es').format(_nextDate)),
                 onTap: () async {
                   final picked = await showDatePicker(
                     context: context,
@@ -290,11 +332,16 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
                         decoration:
                             const InputDecoration(labelText: 'Antelación'),
                         items: const [
-                          DropdownMenuItem(value: 0, child: Text('El mismo día')),
-                          DropdownMenuItem(value: 1, child: Text('1 día antes')),
-                          DropdownMenuItem(value: 2, child: Text('2 días antes')),
-                          DropdownMenuItem(value: 3, child: Text('3 días antes')),
-                          DropdownMenuItem(value: 7, child: Text('1 semana antes')),
+                          DropdownMenuItem(
+                              value: 0, child: Text('El mismo día')),
+                          DropdownMenuItem(
+                              value: 1, child: Text('1 día antes')),
+                          DropdownMenuItem(
+                              value: 2, child: Text('2 días antes')),
+                          DropdownMenuItem(
+                              value: 3, child: Text('3 días antes')),
+                          DropdownMenuItem(
+                              value: 7, child: Text('1 semana antes')),
                         ],
                         onChanged: (v) => setState(() => _daysBefore = v ?? 1),
                       ),
@@ -316,8 +363,8 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(_error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error)),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                 ),
               const SizedBox(height: 20),
               Row(
@@ -328,7 +375,7 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
                       child: const Text('Cancelar')),
                   const SizedBox(width: 8),
                   FilledButton(
-                    onPressed: _busy ? null : _save,
+                    onPressed: _busy ? null : () => _save(destinos),
                     child: Text(_busy ? 'Guardando…' : 'Guardar'),
                   ),
                 ],

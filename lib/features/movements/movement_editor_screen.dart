@@ -87,6 +87,10 @@ class _MovementEditorScreenState extends ConsumerState<MovementEditorScreen> {
       return;
     }
 
+    if (_type == TransactionType.transfer && _toAccountId == _accountId) {
+      _toast('Elige dos cuentas distintas');
+      return;
+    }
     final txn = _existing ?? TransactionModel();
     txn
       ..type = _type

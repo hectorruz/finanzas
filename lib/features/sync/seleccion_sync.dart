@@ -116,6 +116,9 @@ class SeleccionSync {
   EntityChange proyectar(EntityChange cambio) {
     if (excluidas.isEmpty) return cambio;
     final datos = {...cambio.data};
+    if (cambio.collection == SyncCollection.goal && !permite('account')) {
+      datos.remove('savingsAccountUuid');
+    }
     if (cambio.collection == SyncCollection.transaction) {
       if (!permite('receipt')) datos.remove('receiptUuid');
       if (!permite('recurringRule')) datos.remove('recurringRuleUuid');
@@ -150,6 +153,8 @@ class CortesSync {
         'recurringRule'
       ],
       if (coleccion == SyncCollection.receipt) 'transaction',
+      if (coleccion == SyncCollection.goal) 'account',
+      if (coleccion == SyncCollection.recurringRule) 'goal',
     ]) {
       if (!seleccion.permite(clave)) continue;
       final pausa = _pausas[clave];

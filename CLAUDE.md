@@ -263,7 +263,18 @@ adelantarlo unos minutos y eso haría que se saltase un día. Tras `force-stop`,
 reanuda jobs hasta abrir la app. Los fallos de comprobación reintentan tras 6 h.
 Al encontrar una versión posterior, Android notifica y el móvil muestra un aviso
 con sus cambios. **Recordar más tarde** aplaza el aviso de esa versión 24 h.
-**Actualizar** encola ambos APK en `DownloadManager`, que admite Wi-Fi y datos móviles.
+**Actualizar** encola el APK móvil en `DownloadManager`, que admite Wi-Fi y datos móviles.
+Para el APK Wear, tanto en la descarga inicial como al reintentar, el executor consulta
+`NodeClient.connectedNodes` y, si no hay nodos conectados, la capacidad
+`finanzas_actualizaciones_wear` con `FILTER_ALL`. Esto cubre relojes desconectados
+que ya anunciaron la capacidad y versiones anteriores conectadas. Sin reloj detectado
+se omite el APK Wear. Un error de detección queda en `error_wear` sin cancelar el móvil.
+
+Tras instalar y al arrancar, `ArchivosActualizacion` limpia los instaladores de la
+versión instalada y anteriores, incluso si se perdió la ruta en preferencias. Revisa
+solo los directorios propios de actualizaciones y nombres SemVer del actualizador.
+Conserva versiones futuras y el envío Wear pendiente de la misma versión hasta
+publicar el Asset.
 La descarga persiste entre procesos y reinicios, y el diálogo conserva las notas
 desde la espera de conexión hasta que el APK móvil está verificado.
 El receptor y la consulta de estado comparten el procesamiento en serie. Si se
@@ -819,6 +830,18 @@ identificador persistido conserva el nombre histórico
 Wear sigan siendo compatibles con datos y dispositivos anteriores.
 
 ### Objetivos (planificación de ahorro)
+
+La opción «Crear cuenta independiente» crea una cuenta con el ahorro inicial
+en la misma transacción que la meta. El saldo inicial suma al patrimonio.
+Sin `savingsAccountUuid` se mantiene el ahorro manual. Con vínculo,
+`GoalRepository.all()` calcula el progreso con el saldo real para móvil y API.
+Al borrar la meta se conservan la cuenta y sus movimientos.
+Las reglas de tipo transferencia usan `destinationUuid` para localizar la
+cuenta de destino y su objetivo. Al materializar cada cuota se limita al
+pendiente dentro de la transacción y se pausa la regla al completar la meta
+o si falta el destino. Ambos UUID opcionales viajan en sync y backup.
+La planificación mensual por sí sola no programa movimientos.
+
 
 `Goal` + `core/planning/goal_planning.dart` (**puro**, sin Isar, para que el
 `GoalDto` de la webapp comparta exactamente la misma matemática; testeado en

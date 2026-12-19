@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.example.finanzas.update.AlmacenActualizaciones
+import com.example.finanzas.update.ArchivosActualizacion
 import com.example.finanzas.update.InstalarActualizacionActivity
 import com.example.finanzas.update.VersionSemantica
 import java.io.File
@@ -73,13 +74,13 @@ object ActualizacionesWear {
 
     fun limpiarSiInstalada(context: Context) {
         val p = AlmacenActualizaciones.preferencias(context)
-        val pendiente = VersionSemantica.parse(p.getString("version", null)) ?: return
         @Suppress("DEPRECATION")
         val actual = VersionSemantica.parse(
             context.packageManager.getPackageInfo(context.packageName, 0).versionName,
         ) ?: return
+        ArchivosActualizacion.limpiar(File(context.filesDir, "actualizaciones"), actual, enReloj = true)
+        val pendiente = VersionSemantica.parse(p.getString("version", null)) ?: return
         if (actual >= pendiente) {
-            p.getString("ruta_movil", null)?.let { File(it).delete() }
             p.edit().clear().apply()
             NotificationManagerCompat.from(context).cancel(ID_LISTA)
             NotificationManagerCompat.from(context).cancel(ID_ERROR)

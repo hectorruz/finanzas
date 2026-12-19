@@ -428,6 +428,8 @@ const _labels = <String, String>{
   'amountCents': 'Importe',
   'totalCents': 'Total',
   'targetCents': 'Objetivo',
+  'savingsAccountUuid': 'Cuenta del objetivo',
+  'destinationUuid': 'Cuenta de destino del objetivo',
   'currentCents': 'Acumulado',
   'monthlyContributionCents': 'Aporte/mes',
   'date': 'Fecha',

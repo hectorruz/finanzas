@@ -14,7 +14,13 @@ double goalProgress(int currentCents, int targetCents) {
 
 /// Cantidad que aún falta para alcanzar el objetivo (en céntimos, nunca negativa).
 int goalRemainingCents(int currentCents, int targetCents) =>
-    (targetCents - currentCents).clamp(0, targetCents);
+    targetCents > currentCents ? targetCents - currentCents : 0;
+
+/// Limita la última cuota al saldo que falta, incluso tras aportes manuales.
+int aporteObjetivo(int cuota, int saldo, int meta) {
+  final pendiente = goalRemainingCents(saldo, meta);
+  return cuota.clamp(0, pendiente);
+}
 
 /// Meses estimados para alcanzar el objetivo con el aporte mensual previsto
 /// (modo 'contribution'). `null` si no aplica o falta info.

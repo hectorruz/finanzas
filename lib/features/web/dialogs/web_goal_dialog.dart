@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../shared/widgets/goal_account.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
@@ -19,6 +21,7 @@ class WebGoalDialog extends ConsumerStatefulWidget {
 class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
   late final TextEditingController _name;
   int _targetCents = 0;
+  bool _crearCuenta = false;
   int _currentCents = 0;
   int _monthlyCents = 0;
   String _planMode = 'contribution';
@@ -68,6 +71,7 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
       _error = null;
     });
     final dto = GoalDto(
+      createAccount: _crearCuenta,
       name: name,
       targetCents: _targetCents,
       currentCents: _currentCents,
@@ -141,11 +145,17 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
                 onChangedCents: (c) => setState(() => _targetCents = c ?? 0),
               ),
               const SizedBox(height: 14),
-              WebAmountField(
-                label: 'Ahorrado hasta ahora',
-                initialCents: _currentCents == 0 ? null : _currentCents,
-                onChangedCents: (c) => setState(() => _currentCents = c ?? 0),
-              ),
+              CuentaObjetivo(
+                  vinculada: widget.existing?.savingsAccountUuid != null,
+                  crear: _crearCuenta,
+                  onChanged: (v) => setState(() => _crearCuenta = v)),
+              if (widget.existing?.savingsAccountUuid == null)
+                WebAmountField(
+                  label:
+                      _crearCuenta ? 'Saldo inicial' : 'Ahorrado hasta ahora',
+                  initialCents: _currentCents == 0 ? null : _currentCents,
+                  onChangedCents: (c) => setState(() => _currentCents = c ?? 0),
+                ),
               const SizedBox(height: 16),
               SegmentedButton<String>(
                 segments: const [
@@ -179,8 +189,8 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
                     final now = DateTime.now();
                     final picked = await showDatePicker(
                       context: context,
-                      initialDate:
-                          _deadline ?? DateTime(now.year, now.month + 6, now.day),
+                      initialDate: _deadline ??
+                          DateTime(now.year, now.month + 6, now.day),
                       firstDate: now,
                       lastDate: DateTime(2100),
                     );
@@ -213,8 +223,8 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(_error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error)),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                 ),
               const SizedBox(height: 20),
               Row(

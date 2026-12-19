@@ -1,0 +1,6 @@
+<resources>
+    <!-- Permite reconocer el reloj aunque esté temporalmente desconectado. -->
+    <string-array name="android_wear_capabilities">
+        <item>finanzas_actualizaciones_wear</item>
+    </string-array>
+</resources>

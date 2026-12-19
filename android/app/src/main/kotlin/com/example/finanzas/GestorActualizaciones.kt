@@ -10,14 +10,20 @@ import android.util.Log
 import com.example.finanzas.update.ActivoRelease
 import com.example.finanzas.update.ActualizacionRelease
 import com.example.finanzas.update.AlmacenActualizaciones
+import com.example.finanzas.update.ArchivosActualizacion
 import com.example.finanzas.update.CadenciaActualizaciones
 import com.example.finanzas.update.ClienteReleasesGithub
 import com.example.finanzas.update.InstalarActualizacionActivity
 import com.example.finanzas.update.MotorEstadoActualizacion
 import com.example.finanzas.update.SelectorRelease
 import com.example.finanzas.update.VersionSemantica
+import com.example.finanzas.update.VinculoWear
+import com.google.android.gms.tasks.Tasks
+import com.google.android.gms.wearable.CapabilityClient
+import com.google.android.gms.wearable.Wearable
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 object GestorActualizaciones {
     // GitHub se consulta aparte para no retrasar los eventos de DownloadManager.
@@ -71,7 +77,7 @@ object GestorActualizaciones {
         } else {
             limpiarTrasInstalar(context)
         }
-        if (prefs.contains("error_wear")) reintentarWear(context)
+        if (prefs.contains("error_wear")) descargarWearSiVinculado(context)
         if (release.version > actual) ProcesadorDescargasActualizacion.revisarMovil(context)
         ProcesadorDescargasActualizacion.revisarWear(context)
         prefs.edit()
@@ -141,26 +147,20 @@ object GestorActualizaciones {
             estado["rutaPendiente"] != null
         ) return
         val urlMovil = prefs.getString("url_movil", null)
-        val urlWear = prefs.getString("url_wear", null)
-        check(urlMovil != null && urlWear != null) { "Vuelve a buscar la actualización" }
+        check(urlMovil != null) { "Vuelve a buscar la actualización" }
 
         eliminarDescargasAnteriores(context)
         val manager = context.getSystemService(DownloadManager::class.java)
         val movil = rutaDestino(context, version, wear = false)
-        val wear = rutaDestino(context, version, wear = true)
         var movilId: Long? = null
         try {
             movilId = encolar(manager, context, version, urlMovil, wear = false)
-            val wearId = encolar(manager, context, version, urlWear, wear = true)
             prefs.edit()
                 .putString("fase", "en_espera")
                 .putString("mensaje", null)
                 .putLong("descarga_movil_id", movilId)
-                .putLong("descarga_wear_id", wearId)
                 .putString("ruta_movil", movil.absolutePath)
-                .putString("ruta_wear", wear.absolutePath)
                 .putString("digest_descarga_movil", prefs.getString("digest_movil", null))
-                .putString("digest_descarga_wear", prefs.getString("digest_wear", null))
                 .remove("movil_verificado")
                 .remove("pospuesta_hasta")
                 .remove("error_wear")
@@ -171,7 +171,10 @@ object GestorActualizaciones {
             AlmacenActualizaciones.guardarEstado(
                 context, "error", version, error.message ?: "No se pudo iniciar la descarga",
             )
+            return
         }
+        // Un fallo de Play Services nunca debe cancelar la actualización del teléfono.
+        descargarWearSiVinculado(context)
     }
 
     fun posponer(context: Context, version: String) {
@@ -198,8 +201,17 @@ object GestorActualizaciones {
 
     fun recuperarAlArrancar(context: Context) {
         val prefs = AlmacenActualizaciones.preferencias(context)
-        val version = VersionSemantica.parse(prefs.getString("version", null)) ?: return
         val actual = VersionSemantica.parse(versionInstalada(context)) ?: return
+        // Puede haberse perdido la ruta al reiniciar el proceso o instalar manualmente.
+        context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { base ->
+            val envio = prefs.getString("ruta_wear", null)?.takeIf {
+                prefs.contains("descarga_wear_id") && prefs.getString("version", null) == actual.toString()
+            }
+            for (nombre in listOf("actualizaciones", "actualizaciones_wear")) {
+                ArchivosActualizacion.limpiar(File(base, nombre), actual, enReloj = false, conservar = envio)
+            }
+        }
+        val version = VersionSemantica.parse(prefs.getString("version", null)) ?: return
         if (actual < version) ProcesadorDescargasActualizacion.revisarMovil(context)
         val rutaWear = prefs.getString("ruta_wear", null)
         if (actual <= version && rutaWear?.endsWith(".apk") == true) {
@@ -219,7 +231,7 @@ object GestorActualizaciones {
                         manager.remove(id)
                         prefs.edit().remove("descarga_wear_id").remove("ruta_wear").apply()
                     } else {
-                        reintentarWear(context)
+                        descargarWearSiVinculado(context)
                     }
                 }
             } catch (error: Exception) {
@@ -243,7 +255,7 @@ object GestorActualizaciones {
                 val idMovil = prefs.getLong("descarga_movil_id", -1)
                 if (idMovil < 0 && !prefs.contains("ruta_movil")) return
                 if (idMovil >= 0) context.getSystemService(DownloadManager::class.java).remove(idMovil)
-                prefs.getString("ruta_movil", null)?.let { File(it).delete() }
+                prefs.getString("ruta_movil", null)?.let { ArchivosActualizacion.borrar(File(it)) }
                 editor.remove("descarga_movil_id").remove("ruta_movil")
                     .remove("movil_verificado").remove("digest_descarga_movil")
                     .putString("fase", "actualizada").remove("mensaje")
@@ -256,16 +268,44 @@ object GestorActualizaciones {
         }
     }
 
-    private fun reintentarWear(context: Context) {
+    private fun descargarWearSiVinculado(context: Context) {
+        val prefs = AlmacenActualizaciones.preferencias(context)
+        try {
+            // Solo se ejecuta en el executor de actualizaciones, nunca en el hilo de UI.
+            val nodos = Tasks.await(Wearable.getNodeClient(context).connectedNodes, 3, TimeUnit.SECONDS)
+            val vinculado = VinculoWear.hayReloj(nodos.isNotEmpty()) {
+                val consulta = Wearable.getCapabilityClient(context).getCapability(
+                    "finanzas_actualizaciones_wear", CapabilityClient.FILTER_ALL,
+                )
+                Tasks.await(consulta, 3, TimeUnit.SECONDS).nodes.isNotEmpty()
+            }
+            eliminarWear(context)
+            if (vinculado) encolarWear(context)
+        } catch (error: Exception) {
+            Log.w("GestorActualizaciones", "No se pudo preparar la descarga Wear", error)
+            prefs.edit().putString(
+                "error_wear",
+                "No se pudo preparar la actualización del reloj.",
+            ).apply()
+        }
+    }
+
+    internal fun eliminarWear(context: Context) {
+        val prefs = AlmacenActualizaciones.preferencias(context)
+        val anterior = prefs.getLong("descarga_wear_id", -1)
+        if (anterior >= 0) context.getSystemService(DownloadManager::class.java).remove(anterior)
+        prefs.getString("ruta_wear", null)?.let { ArchivosActualizacion.borrar(File(it)) }
+        prefs.edit().remove("descarga_wear_id").remove("ruta_wear")
+            .remove("digest_descarga_wear").remove("error_wear").apply()
+    }
+
+    private fun encolarWear(context: Context) {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val version = prefs.getString("version", null) ?: return
-        val url = prefs.getString("url_wear", null) ?: return
+        val url = prefs.getString("url_wear", null) ?: error("Falta la URL de la actualización Wear")
         val manager = context.getSystemService(DownloadManager::class.java)
-        val anterior = prefs.getLong("descarga_wear_id", -1)
-        if (anterior >= 0) manager.remove(anterior)
-        prefs.getString("ruta_wear", null)?.let { File(it).delete() }
         val ruta = rutaDestino(context, version, wear = true)
-        ruta.delete()
+        ArchivosActualizacion.borrar(ruta)
         val id = encolar(manager, context, version, url, wear = true)
         prefs.edit()
             .putLong("descarga_wear_id", id)
@@ -342,15 +382,10 @@ object GestorActualizaciones {
 
     private fun eliminarDescargasAnteriores(context: Context) {
         val p = AlmacenActualizaciones.preferencias(context)
-        val ids = listOf(
-            p.getLong("descarga_movil_id", -1),
-            p.getLong("descarga_wear_id", -1),
-        ).filter { it >= 0 }
-        if (ids.isNotEmpty()) {
-            context.getSystemService(DownloadManager::class.java).remove(*ids.toLongArray())
-        }
-        p.getString("ruta_movil", null)?.let { File(it).delete() }
-        p.getString("ruta_wear", null)?.let { File(it).delete() }
+        eliminarWear(context)
+        val id = p.getLong("descarga_movil_id", -1)
+        if (id >= 0) context.getSystemService(DownloadManager::class.java).remove(id)
+        p.getString("ruta_movil", null)?.let { ArchivosActualizacion.borrar(File(it)) }
     }
 
     private fun rutaDestino(context: Context, version: String, wear: Boolean): File =

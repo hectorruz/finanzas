@@ -284,6 +284,7 @@ class BackupService {
         'active': r.active,
         'notifyEnabled': r.notifyEnabled,
         'notifyDaysBefore': r.notifyDaysBefore,
+        'destinationUuid': r.destinationUuid,
         'notifyHour': r.notifyHour,
         'notifyMinute': r.notifyMinute,
         'accountId': r.accountId,
@@ -306,6 +307,7 @@ class BackupService {
             m['endDate'] == null ? null : DateTime.parse(m['endDate'] as String)
         ..active = m['active'] as bool? ?? true
         ..notifyEnabled = m['notifyEnabled'] as bool? ?? false
+        ..destinationUuid = m['destinationUuid'] as String?
         ..notifyDaysBefore = m['notifyDaysBefore'] as int? ?? 0
         ..notifyHour = m['notifyHour'] as int? ?? 9
         ..notifyMinute = m['notifyMinute'] as int? ?? 0
@@ -343,6 +345,7 @@ class BackupService {
         'name': g.name,
         'targetCents': g.targetCents,
         'currentCents': g.currentCents,
+        'savingsAccountUuid': g.savingsAccountUuid,
         'iconName': g.iconName,
         'colorValue': g.colorValue,
         'deadline': g.deadline?.toIso8601String(),
@@ -356,6 +359,7 @@ class BackupService {
         ..id = m['id'] as int
         ..name = m['name'] as String? ?? ''
         ..targetCents = m['targetCents'] as int? ?? 0
+        ..savingsAccountUuid = m['savingsAccountUuid'] as String?
         ..currentCents = m['currentCents'] as int? ?? 0
         ..iconName = m['iconName'] as String? ?? 'flag'
         ..colorValue = m['colorValue'] as int? ?? 0xFF4CAF50

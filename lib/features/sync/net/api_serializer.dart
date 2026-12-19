@@ -21,6 +21,7 @@ class ApiSerializer {
 
   Map<String, dynamic> account(Account a, int balanceCents) => {
         'id': a.id,
+        'uuid': a.uuid,
         'name': a.name,
         'type': a.type.name,
         'currency': a.currency,
@@ -160,6 +161,7 @@ class ApiSerializer {
         'categoryId': r.categoryId,
         'notifyEnabled': r.notifyEnabled,
         'notifyDaysBefore': r.notifyDaysBefore,
+        'destinationUuid': r.destinationUuid,
         'notifyHour': r.notifyHour,
         'notifyMinute': r.notifyMinute,
       };
@@ -183,6 +185,9 @@ class ApiSerializer {
       ..categoryId =
           m.containsKey('categoryId') ? m['categoryId'] as int? : t.categoryId
       ..notifyEnabled = m['notifyEnabled'] as bool? ?? t.notifyEnabled
+      ..destinationUuid = m.containsKey('destinationUuid')
+          ? m['destinationUuid'] as String?
+          : t.destinationUuid
       ..notifyDaysBefore = m['notifyDaysBefore'] as int? ?? t.notifyDaysBefore
       ..notifyHour = m['notifyHour'] as int? ?? t.notifyHour
       ..notifyMinute = m['notifyMinute'] as int? ?? t.notifyMinute;
@@ -195,6 +200,7 @@ class ApiSerializer {
         'name': g.name,
         'targetCents': g.targetCents,
         'currentCents': g.currentCents,
+        'savingsAccountUuid': g.savingsAccountUuid,
         'iconName': g.iconName,
         'colorValue': g.colorValue,
         'deadline': g.deadline?.toIso8601String(),

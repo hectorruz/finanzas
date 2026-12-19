@@ -46,6 +46,9 @@ class RecurringRule implements Syncable {
   bool active = true;
 
   int accountId = 0;
+
+  /// Identidad estable del destino para transferencias periódicas.
+  String? destinationUuid;
   int? categoryId;
 
   // --- Aviso (notificación local) ---

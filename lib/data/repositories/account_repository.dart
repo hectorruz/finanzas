@@ -5,6 +5,7 @@ import '../../core/db/isar_provider.dart';
 import '../../core/sync/sync_stamp.dart';
 import '../../features/accounts/deposit_math.dart';
 import '../models/account.dart';
+import '../models/goal.dart';
 import '../models/enums.dart';
 import '../models/transaction.dart';
 import 'tree.dart';
@@ -89,6 +90,18 @@ class AccountRepository {
       }
       if (related.isNotEmpty) await _isar.transactions.putAll(related);
 
+      // Sin cuenta ni movimientos, la meta vuelve a admitir ahorro manual.
+      final metas = await _isar.goals
+          .filter()
+          .deletedAtIsNull()
+          .savingsAccountUuidEqualTo(deleted.uuid)
+          .findAll();
+      for (final meta in metas) {
+        meta.savingsAccountUuid = null;
+        meta.currentCents = 0;
+        stampForSave(meta, now: now);
+        await _isar.goals.put(meta);
+      }
       stampForDelete(deleted, now: now);
       await _isar.accounts.put(deleted);
     });

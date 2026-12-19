@@ -27,6 +27,9 @@ class Goal implements Syncable {
   /// Cantidad acumulada en céntimos.
   int currentCents = 0;
 
+  /// Cuenta independiente cuyo saldo sustituye al acumulado manual.
+  String? savingsAccountUuid;
+
   String iconName = 'flag';
 
   int colorValue = 0xFF4CAF50;

@@ -27,3 +27,9 @@ object MotorEstadoActualizacion {
     fun movilEnDescarga(fase: String?) =
         fase == "en_espera" || fase == "descargando" || fase == "esperando_wifi"
 }
+
+/** Las versiones antiguas de Finanzas en el reloj aún no anuncian su capacidad. */
+object VinculoWear {
+    fun hayReloj(conectado: Boolean, capacidadRegistrada: () -> Boolean): Boolean =
+        conectado || capacidadRegistrada()
+}

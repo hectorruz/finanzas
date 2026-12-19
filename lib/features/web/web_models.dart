@@ -92,7 +92,9 @@ String webCategoryPath(int? categoryId, Map<int, CategoryDto> byId) {
 }
 
 class AccountDto implements WebTreeItem {
+  final String uuid;
   AccountDto({
+    this.uuid = '',
     this.id = 0,
     required this.name,
     this.type = AccountType.bank,
@@ -153,6 +155,7 @@ class AccountDto implements WebTreeItem {
   bool get isSubaccount => parentId != null;
 
   static AccountDto fromJson(Map<String, dynamic> m) => AccountDto(
+        uuid: m['uuid'] as String? ?? '',
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
         type: enumByName(
@@ -335,6 +338,7 @@ class RecurringDto {
     required this.accountId,
     this.categoryId,
     this.notifyEnabled = false,
+    this.destinationUuid,
     this.notifyDaysBefore = 0,
     this.notifyHour = 9,
     this.notifyMinute = 0,
@@ -353,6 +357,7 @@ class RecurringDto {
   final int accountId;
   final int? categoryId;
   final bool notifyEnabled;
+  final String? destinationUuid;
   final int notifyDaysBefore;
   final int notifyHour;
   final int notifyMinute;
@@ -375,6 +380,7 @@ class RecurringDto {
         accountId: m['accountId'] as int? ?? 0,
         categoryId: m['categoryId'] as int?,
         notifyEnabled: m['notifyEnabled'] as bool? ?? false,
+        destinationUuid: m['destinationUuid'] as String?,
         notifyDaysBefore: m['notifyDaysBefore'] as int? ?? 0,
         notifyHour: m['notifyHour'] as int? ?? 9,
         notifyMinute: m['notifyMinute'] as int? ?? 0,
@@ -393,6 +399,7 @@ class RecurringDto {
         'accountId': accountId,
         'categoryId': categoryId,
         'notifyEnabled': notifyEnabled,
+        'destinationUuid': destinationUuid,
         'notifyDaysBefore': notifyDaysBefore,
         'notifyHour': notifyHour,
         'notifyMinute': notifyMinute,
@@ -404,6 +411,8 @@ class GoalDto {
     this.id = 0,
     required this.name,
     this.targetCents = 0,
+    this.createAccount = false,
+    this.savingsAccountUuid,
     this.currentCents = 0,
     this.iconName = 'flag',
     this.colorValue = 0xFF4CAF50,
@@ -416,6 +425,8 @@ class GoalDto {
   final int id;
   final String name;
   final int targetCents;
+  final bool createAccount;
+  final String? savingsAccountUuid;
   final int currentCents;
   final String iconName;
   final int colorValue;
@@ -454,6 +465,7 @@ class GoalDto {
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
         targetCents: m['targetCents'] as int? ?? 0,
+        savingsAccountUuid: m['savingsAccountUuid'] as String?,
         currentCents: m['currentCents'] as int? ?? 0,
         iconName: m['iconName'] as String? ?? 'flag',
         colorValue: m['colorValue'] as int? ?? 0xFF4CAF50,
@@ -468,6 +480,7 @@ class GoalDto {
   Map<String, dynamic> toJson() => {
         'name': name,
         'targetCents': targetCents,
+        if (createAccount) 'createAccount': true,
         'currentCents': currentCents,
         'iconName': iconName,
         'colorValue': colorValue,

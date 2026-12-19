@@ -76,6 +76,7 @@ class SyncEngine {
           .updatedAtGreaterThan(
               cortes?.desde(SyncCollection.recurringRule) ?? since)
           .findAll()) {
+        if (r.destinationUuid != null && !seleccion.permite('goal')) continue;
         out.add(_codec.encodeRecurring(r, uuidOf));
       }
     }
@@ -101,6 +102,9 @@ class SyncEngine {
           .filter()
           .updatedAtGreaterThan(cortes?.desde(SyncCollection.goal) ?? since)
           .findAll()) {
+        if (g.savingsAccountUuid != null && !seleccion.permite('account')) {
+          continue;
+        }
         out.add(_codec.encodeGoal(g, uuidOf));
       }
     }

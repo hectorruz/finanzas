@@ -63,10 +63,14 @@ class DataApi {
     try {
       // Cuentas
       if (method == 'GET' && path == '/api/accounts') return _getAccounts(req);
-      if (method == 'POST' && path == '/api/accounts') return _createAccount(req);
+      if (method == 'POST' && path == '/api/accounts') {
+        return _createAccount(req);
+      }
       final accId = _idFrom(path, '/api/accounts/');
       if (accId != null && method == 'PUT') return _updateAccount(req, accId);
-      if (accId != null && method == 'DELETE') return _deleteAccount(req, accId);
+      if (accId != null && method == 'DELETE') {
+        return _deleteAccount(req, accId);
+      }
 
       // Categorías
       if (method == 'GET' && path == '/api/categories') {
@@ -77,7 +81,9 @@ class DataApi {
       }
       final catId = _idFrom(path, '/api/categories/');
       if (catId != null && method == 'PUT') return _updateCategory(req, catId);
-      if (catId != null && method == 'DELETE') return _deleteCategory(req, catId);
+      if (catId != null && method == 'DELETE') {
+        return _deleteCategory(req, catId);
+      }
 
       // Movimientos
       if (method == 'GET' && path == '/api/transactions') {
@@ -96,7 +102,9 @@ class DataApi {
       }
 
       // Recurrentes
-      if (method == 'GET' && path == '/api/recurring') return _getRecurring(req);
+      if (method == 'GET' && path == '/api/recurring') {
+        return _getRecurring(req);
+      }
       if (method == 'POST' && path == '/api/recurring') {
         return _createRecurring(req);
       }
@@ -123,7 +131,9 @@ class DataApi {
         final id = int.tryParse(idStr);
         if (id != null) return _getReceiptImage(req, id);
       }
-      if (method == 'POST' && path == '/api/receipts') return _createReceipt(req);
+      if (method == 'POST' && path == '/api/receipts') {
+        return _createReceipt(req);
+      }
       final receiptId = _idFrom(path, '/api/receipts/');
       if (receiptId != null && method == 'DELETE') {
         return _deleteReceipt(req, receiptId);
@@ -311,26 +321,25 @@ class DataApi {
   // --- Objetivos ---
 
   Future<void> _getGoals(HttpRequest req) async {
-    final goals = await _isar.goals
-        .filter()
-        .deletedAtIsNull()
-        .sortBySortOrder()
-        .findAll();
+    final goals = await _goals.all();
     _jsonList(req, goals.map(_ser.goal).toList());
   }
 
   Future<void> _createGoal(HttpRequest req) async {
     final goal = Goal()..name = '';
-    _ser.applyGoal(goal, await _readJson(req));
-    final id = await _goals.save(goal);
+    final body = await _readJson(req);
+    _ser.applyGoal(goal, body);
+    final id =
+        await _goals.save(goal, createAccount: body['createAccount'] == true);
     _json(req, 200, {'id': id});
   }
 
   Future<void> _updateGoal(HttpRequest req, int id) async {
     final existing = await _isar.goals.get(id);
     if (existing == null) return _json(req, 404, {'error': 'no_goal'});
-    _ser.applyGoal(existing, await _readJson(req));
-    await _goals.save(existing);
+    final body = await _readJson(req);
+    _ser.applyGoal(existing, body);
+    await _goals.save(existing, createAccount: body['createAccount'] == true);
     _json(req, 200, {'id': id});
   }
 
@@ -373,8 +382,8 @@ class DataApi {
     final hasImage = b64 != null && b64.isNotEmpty;
     if (hasImage) {
       final ext = (body['imageExt'] as String?) ?? '.jpg';
-      imagePath = await persistReceiptImageBytes(base64Decode(b64),
-          extension: ext);
+      imagePath =
+          await persistReceiptImageBytes(base64Decode(b64), extension: ext);
     }
     final result = await _receiptSaver.save(
       existingReceiptId: body['existingReceiptId'] as int?,
@@ -461,7 +470,8 @@ class DataApi {
       from: DateTime(from.year, from.month, from.day),
       to: DateTime(to.year, to.month, to.day, 23, 59, 59, 999),
     ));
-    final file = pdf ? await buildReportPdf(data) : await buildReportExcel(data);
+    final file =
+        pdf ? await buildReportPdf(data) : await buildReportExcel(data);
     try {
       final bytes = await file.readAsBytes();
       final name = pdf ? 'informe.pdf' : 'informe.xlsx';

@@ -106,6 +106,7 @@ class SyncCodec {
           'active': r.active,
           'notifyEnabled': r.notifyEnabled,
           'notifyDaysBefore': r.notifyDaysBefore,
+          'destinationUuid': r.destinationUuid,
           'notifyHour': r.notifyHour,
           'notifyMinute': r.notifyMinute,
           'accountUuid': uuidOf(SyncCollection.account, r.accountId),
@@ -142,6 +143,7 @@ class SyncCodec {
           'name': g.name,
           'targetCents': g.targetCents,
           'currentCents': g.currentCents,
+          'savingsAccountUuid': g.savingsAccountUuid,
           'iconName': g.iconName,
           'colorValue': g.colorValue,
           'deadline': g.deadline?.toIso8601String(),
@@ -257,6 +259,9 @@ class SyncCodec {
           d['endDate'] == null ? null : DateTime.parse(d['endDate'] as String)
       ..active = d['active'] as bool? ?? true
       ..notifyEnabled = d['notifyEnabled'] as bool? ?? false
+      ..destinationUuid = d.containsKey('destinationUuid')
+          ? d['destinationUuid'] as String?
+          : target.destinationUuid
       ..notifyDaysBefore = d['notifyDaysBefore'] as int? ?? 0
       ..notifyHour = d['notifyHour'] as int? ?? 9
       ..notifyMinute = d['notifyMinute'] as int? ?? 0
@@ -293,6 +298,9 @@ class SyncCodec {
       ..deletedAt = c.deletedAt
       ..name = d['name'] as String? ?? ''
       ..targetCents = d['targetCents'] as int? ?? 0
+      ..savingsAccountUuid = d.containsKey('savingsAccountUuid')
+          ? d['savingsAccountUuid'] as String?
+          : target.savingsAccountUuid
       ..currentCents = d['currentCents'] as int? ?? 0
       ..iconName = d['iconName'] as String? ?? 'flag'
       ..colorValue = d['colorValue'] as int? ?? 0xFF4CAF50

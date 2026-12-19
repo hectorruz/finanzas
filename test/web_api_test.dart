@@ -28,8 +28,9 @@ void main() {
   setUp(() async {
     db = await openTestIsar();
     accountId = await AccountRepository(db).save(Account()..name = 'Banco');
-    await CategoryRepository(db)
-        .save(Category()..name = 'Comida'..kind = CategoryKind.expense);
+    await CategoryRepository(db).save(Category()
+      ..name = 'Comida'
+      ..kind = CategoryKind.expense);
     final identity = await ensureIdentity(SettingsRepository(db));
     server = LanSyncServer(
       isar: db,
@@ -85,12 +86,13 @@ void main() {
     c.close();
   });
 
-  test('CRUD de cuentas y categorías vía API (sellado + soft-delete)', () async {
+  test('CRUD de cuentas y categorías vía API (sellado + soft-delete)',
+      () async {
     final c = client();
     await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
 
-    final newAccId =
-        await c.createAccount(AccountDto(name: 'Efectivo', type: AccountType.cash));
+    final newAccId = await c
+        .createAccount(AccountDto(name: 'Efectivo', type: AccountType.cash));
     expect(await c.accounts(), hasLength(2));
     expect((await db.accounts.get(newAccId))!.uuid, isNotEmpty);
 
@@ -102,12 +104,41 @@ void main() {
     await c.deleteAccount(newAccId);
     expect((await db.accounts.get(newAccId))!.deletedAt, isNotNull);
 
-    final catId = await c.createCategory(
-        CategoryDto(name: 'Ropa', kind: CategoryKind.expense));
+    final catId = await c
+        .createCategory(CategoryDto(name: 'Ropa', kind: CategoryKind.expense));
     expect((await c.categories()).any((x) => x.id == catId), isTrue);
     await c.deleteCategory(catId);
     expect((await c.categories()).any((x) => x.id == catId), isFalse);
     c.close();
+  });
+
+  test('Una cuota web ajusta el saldo del objetivo y conserva el total',
+      () async {
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    await c.createGoal(GoalDto(
+        name: 'Viaje',
+        targetCents: 5000,
+        currentCents: 4000,
+        createAccount: true));
+    final meta = (await c.goals()).single;
+    final destino = (await c.accounts())
+        .singleWhere((a) => a.uuid == meta.savingsAccountUuid);
+    await c.createRecurring(RecurringDto(
+        name: 'Ahorro',
+        accountId: accountId,
+        type: TransactionType.transfer,
+        amountCents: 2000,
+        destinationUuid: destino.uuid,
+        nextDate: DateTime.now().subtract(const Duration(days: 1))));
+    expect((await c.goals()).single.currentCents, 5000);
+    final movimiento = (await c.transactions()).single;
+    expect(movimiento.toAccountId, destino.id);
+    expect(movimiento.amountCents, 1000);
+    expect((await c.recurring()).single.active, isFalse);
+    expect(
+        (await c.accounts()).fold<int>(0, (s, a) => s + a.balanceCents), 4000);
   });
 
   test('recurrentes, objetivos y ajustes vía API', () async {
@@ -124,8 +155,7 @@ void main() {
     await c.deleteRecurring(rid);
     expect(await c.recurring(), isEmpty);
 
-    final gid =
-        await c.createGoal(GoalDto(name: 'Viaje', targetCents: 100000));
+    final gid = await c.createGoal(GoalDto(name: 'Viaje', targetCents: 100000));
     expect((await c.goals()).single.name, 'Viaje');
     await c.deleteGoal(gid);
     expect(await c.goals(), isEmpty);
@@ -157,7 +187,8 @@ void main() {
     ));
 
     await c.batchTransactions('setCategory', [id1, id2], categoryId: catId);
-    expect((await c.transactions()).every((t) => t.categoryId == catId), isTrue);
+    expect(
+        (await c.transactions()).every((t) => t.categoryId == catId), isTrue);
 
     await c.batchTransactions('delete', [id1, id2]);
     expect(await c.transactions(), isEmpty);
@@ -187,8 +218,7 @@ void main() {
         date: DateTime(2026, 6, 3),
         accountId: accountId));
 
-    final soloGastos =
-        await c.transactions(types: {TransactionType.expense});
+    final soloGastos = await c.transactions(types: {TransactionType.expense});
     expect(soloGastos, hasLength(2));
 
     final caros = await c.transactions(minCents: 500);

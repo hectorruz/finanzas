@@ -157,9 +157,7 @@ internal object ProcesadorDescargasActualizacion {
                 if (id != prefs.getLong("descarga_wear_id", -1)) return@execute
                 try {
                     if (tarea.isSuccessful) {
-                        context.getSystemService(DownloadManager::class.java).remove(id)
-                        prefs.edit().remove("descarga_wear_id").remove("ruta_wear")
-                            .remove("digest_descarga_wear").remove("error_wear").apply()
+                        GestorActualizaciones.eliminarWear(context)
                     } else {
                         val mensaje = tarea.exception?.message ?: "Envío cancelado"
                         fallo(context, "No se pudo enviar el APK al reloj: $mensaje", wear = true)

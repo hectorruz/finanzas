@@ -5,6 +5,9 @@ import '../../core/db/isar_provider.dart';
 import '../../core/planning/charge_date_planner.dart';
 import '../../core/planning/recurring_occurrence_identity.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../../core/planning/goal_planning.dart';
+import '../models/goal.dart';
+import 'account_repository.dart';
 import '../models/account.dart';
 import '../models/enums.dart';
 import '../models/recurring_rule.dart';
@@ -45,22 +48,56 @@ class RecurringRepository {
     final today = now ?? DateTime.now();
     var created = 0;
 
-    final rules = await _isar.recurringRules
-        .filter()
-        .deletedAtIsNull()
-        .activeEqualTo(true)
-        .findAll();
-    final accounts = {
-      for (final account in await _isar.accounts.where().findAll())
-        account.id: account,
-    };
-
     await _isar.writeTxn(() async {
+      final rules = await _isar.recurringRules
+          .filter()
+          .deletedAtIsNull()
+          .activeEqualTo(true)
+          .findAll();
+      final accounts = {
+        for (final account in await _isar.accounts.where().findAll())
+          account.id: account,
+      };
+
+      final destinos = {
+        for (final a in accounts.values)
+          if (a.deletedAt == null && !a.archived) a.uuid: a
+      };
+      final objetivos = {
+        for (final g in await _isar.goals.filter().deletedAtIsNull().findAll())
+          if (g.savingsAccountUuid != null) g.savingsAccountUuid!: g
+      };
+      final saldos = AccountRepository(_isar);
       for (final rule in rules) {
+        final transferencia = rule.type == TransactionType.transfer;
+        final destino = transferencia ? destinos[rule.destinationUuid] : null;
+        final objetivo = transferencia ? objetivos[rule.destinationUuid] : null;
+        final origen = accounts[rule.accountId];
+        // Una sincronización parcial puede traer la regla antes que la meta.
+        // No propagar una pausa por una referencia todavía no recibida.
+        if (transferencia && rule.destinationUuid != null && objetivo == null) {
+          final eliminada = await _isar.goals
+              .filter()
+              .savingsAccountUuidEqualTo(rule.destinationUuid)
+              .deletedAtIsNotNull()
+              .findFirst();
+          if (eliminada == null && destino != null) continue;
+        }
+        if (transferencia &&
+            (destino == null ||
+                objetivo == null ||
+                origen == null ||
+                origen.deletedAt != null ||
+                origen.archived ||
+                destino.id == origen.id ||
+                rule.amountCents <= 0 ||
+                rule.interval <= 0)) {
+          rule.active = false;
+        }
         var next = rule.nextDate;
         // Límite de seguridad para evitar bucles infinitos por datos erróneos.
         var guard = 0;
-        while (!next.isAfter(today) && guard < 1000) {
+        while (rule.active && !next.isAfter(today) && guard < 1000) {
           if (rule.endDate != null && next.isAfter(rule.endDate!)) break;
 
           final occurrenceUuid = recurringOccurrenceUuid(
@@ -77,10 +114,18 @@ class RecurringRepository {
             continue;
           }
 
+          var importe = rule.amountCents;
+          if (destino != null && objetivo != null) {
+            final saldo = await saldos.balanceCents(destino.id, asOf: today);
+            importe = aporteObjetivo(importe, saldo, objetivo.targetCents);
+            if (saldo + importe >= objetivo.targetCents) rule.active = false;
+            if (importe == 0) break;
+          }
           final txn = TransactionModel()
             ..uuid = occurrenceUuid
             ..type = rule.type
-            ..amountCents = rule.amountCents
+            ..amountCents = importe
+            ..toAccountId = destino?.id
             ..concept = rule.concept.isEmpty ? rule.name : rule.concept
             ..date = next
             ..accountId = rule.accountId
@@ -102,7 +147,7 @@ class RecurringRepository {
           next = rule.advance(next);
           guard++;
         }
-        if (next != rule.nextDate) {
+        if (!rule.active || next != rule.nextDate) {
           rule.nextDate = next;
           stampForSave(rule, now: today);
           await _isar.recurringRules.put(rule);

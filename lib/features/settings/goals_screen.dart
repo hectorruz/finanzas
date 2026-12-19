@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import '../../shared/widgets/goal_account.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/money/money.dart';
+import '../../shared/widgets/money_text.dart';
 import '../../core/planning/goal_planning.dart';
 import '../../data/models/goal.dart';
 import '../../data/repositories/goal_repository.dart';
@@ -15,6 +17,7 @@ class GoalsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final goals = ref.watch(goalsProvider);
+    final ocultar = ref.watch(hideAmountsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Objetivos')),
       floatingActionButton: FloatingActionButton(
@@ -40,6 +43,9 @@ class GoalsScreen extends ConsumerWidget {
               final g = list[i];
               return Card(
                 child: ListTile(
+                  leading: g.savingsAccountUuid == null
+                      ? null
+                      : const Icon(Icons.savings_outlined),
                   title: Text(g.name),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -51,10 +57,12 @@ class GoalsScreen extends ConsumerWidget {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       const SizedBox(height: 4),
-                      Text(
-                          '${Money(g.currentCents).format()} / '
-                          '${Money(g.targetCents).format()}'),
-                      if (goalPlanLabel(g) != null)
+                      Wrap(children: [
+                        MoneyText(g.currentCents),
+                        const Text(' / '),
+                        MoneyText(g.targetCents)
+                      ]),
+                      if (!ocultar && goalPlanLabel(g) != null)
                         Padding(
                           padding: const EdgeInsets.only(top: 2),
                           child: Text(
@@ -108,6 +116,7 @@ class _GoalEditor extends ConsumerStatefulWidget {
 class _GoalEditorState extends ConsumerState<_GoalEditor> {
   late final TextEditingController _nameController;
   int _targetCents = 0;
+  bool _crearCuenta = false;
   int _currentCents = 0;
   int _monthlyCents = 0;
   String _planMode = 'contribution';
@@ -150,7 +159,9 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
       ..monthlyContributionCents = _monthlyCents
       ..planMode = _planMode
       ..deadline = _planMode == 'deadline' ? _deadline : goal.deadline;
-    await ref.read(goalRepositoryProvider).save(goal);
+    await ref
+        .read(goalRepositoryProvider)
+        .save(goal, createAccount: _crearCuenta);
     if (mounted) Navigator.pop(context);
   }
 
@@ -210,15 +221,21 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
               onChangedCents: (c) => setState(() => _targetCents = c ?? 0),
             ),
             const SizedBox(height: 16),
-            AmountField(
-              label: 'Ahorrado hasta ahora',
-              initialCents: _currentCents == 0 ? null : _currentCents,
-              onChangedCents: (c) => setState(() => _currentCents = c ?? 0),
-            ),
+            CuentaObjetivo(
+                vinculada: widget.goal?.savingsAccountUuid != null,
+                crear: _crearCuenta,
+                onChanged: (v) => setState(() => _crearCuenta = v)),
+            if (widget.goal?.savingsAccountUuid == null)
+              AmountField(
+                label: _crearCuenta ? 'Saldo inicial' : 'Ahorrado hasta ahora',
+                initialCents: _currentCents == 0 ? null : _currentCents,
+                onChangedCents: (c) => setState(() => _currentCents = c ?? 0),
+              ),
             const SizedBox(height: 16),
             SegmentedButton<String>(
               segments: const [
-                ButtonSegment(value: 'contribution', label: Text('Aporto al mes')),
+                ButtonSegment(
+                    value: 'contribution', label: Text('Aporto al mes')),
                 ButtonSegment(value: 'deadline', label: Text('Fecha límite')),
               ],
               selected: {_planMode},
@@ -234,8 +251,8 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
             else
               ListTile(
                 shape: RoundedRectangleBorder(
-                  side: BorderSide(
-                      color: Theme.of(context).colorScheme.outline),
+                  side:
+                      BorderSide(color: Theme.of(context).colorScheme.outline),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 leading: const Icon(Icons.event),

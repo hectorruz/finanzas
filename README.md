@@ -24,7 +24,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Tickets (OCR)** | Escaneo **on-device** con ML Kit: comercio, total y fecha con marca de confianza, memoria de correcciones comercio → categoría, detección de duplicados y copia de la foto al álbum "Finanzas" de la galería. |
 | **Pagos automáticos** | Lee en el móvil o el reloj las notificaciones de pago (Google Wallet y **cualquier app** con reglas regex propias) y **crea el gasto aunque la app esté cerrada**. |
 | **Dashboard** | Rejilla de tarjetas configurable (saldo total, saldos por cuenta, comparativa mensual, últimos movimientos, alta rápida, escanear ticket, objetivos) y **modo privacidad** (el ojo de la barra superior oculta todos los importes). |
-| **Objetivos** | Metas de ahorro con dos modos de planificación: aporto X €/mes → fecha estimada, o fijo la fecha → aporte mensual necesario. |
+| **Objetivos** | Activa **Crear cuenta independiente** para que el saldo marque el progreso. Usa **Movimientos → Transferencia** o **Recurrentes → Objetivo**. La última cuota se ajusta a lo pendiente y la regla se pausa. Metas de ahorro con dos modos de planificación: aporto X €/mes → fecha estimada, o fijo la fecha → aporte mensual necesario. |
 | **Informes** | Informe con portada de tarjetas personalizable, evolución temporal, rankings por categoría/cuenta/concepto y desglose de categorías principales y subcategorías configurable; incluye medias, récords y comparativa con el periodo anterior y se exporta a **PDF** y a **Excel**. Los gastos aplazados se imputan exclusivamente por su fecha de cobro. |
 | **Sincronización LAN** | Dos móviles (principal ↔ vinculado) se sincronizan por Wi-Fi con emparejamiento por PIN o QR. En **Sincronización Wi-Fi → Qué sincronizar** puedes marcar secciones completas u opciones individuales. Solo se comparte lo que permitan ambos móviles. Los datos viajan en ambos sentidos y los ajustes los envía el principal. El tema claro u oscuro sigue siendo local. Los conflictos en los datos se resuelven en una pantalla de revisión. |
 | **Webapp de escritorio** | El propio móvil sirve una app web completa: abre `http://<ip-del-móvil>:<puerto>` desde cualquier navegador de la misma Wi-Fi. |
@@ -125,7 +125,10 @@ accidente una APK con una identidad de depuración incompatible.
 La app consulta las releases públicas sin guardar un token. Solo acepta tags
 `vMAJOR.MINOR.PATCH`, nombres de APK exactos, digest SHA-256 de GitHub, el mismo
 `applicationId`/certificado y una versión superior. Al pulsar **Actualizar** se
-descargan los APK del móvil y del reloj por Wi-Fi o datos móviles. El diálogo conserva
+descarga el APK del móvil por Wi-Fi o datos móviles. Solo se descarga el de Wear OS
+si se detecta un reloj vinculado. Si el reloj tiene una versión anterior, mantenlo
+conectado durante la actualización. Cada dispositivo elimina los instaladores de
+Finanzas ya instalados y los de versiones anteriores de su carpeta de actualizaciones. El diálogo conserva
 los cambios durante la descarga y ofrece **Instalar** para el APK del teléfono verificado.
 Si Android termina la descarga mientras la app está cerrada, Finanzas puede
 verificar el archivo al volver a abrirse. El APK Wear se envía al reloj vinculado

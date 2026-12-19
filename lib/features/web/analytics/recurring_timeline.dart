@@ -8,8 +8,11 @@ class RecurringOccurrence {
   final DateTime date;
 
   /// Efecto sobre el balance total (ingreso +, gasto -).
-  int get signedCents =>
-      rule.type == TransactionType.income ? rule.amountCents : -rule.amountCents;
+  int get signedCents => rule.type == TransactionType.transfer
+      ? 0
+      : rule.type == TransactionType.income
+          ? rule.amountCents
+          : -rule.amountCents;
 }
 
 DateTime _addMonths(DateTime d, int months) {
