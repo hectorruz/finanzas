@@ -232,6 +232,9 @@ class AppSettings {
   /// Nombre legible de este dispositivo, mostrado al par al emparejar/sincronizar.
   String syncDeviceName = '';
 
+  /// Exclusiones locales de la sincronización entre móviles.
+  List<String> syncExclusions = [];
+
   // --- Ajustes de conexión y servidor (locales) ---
 
   /// Puerto en el que escucha el servidor del admin. 0/ inválido → puerto por

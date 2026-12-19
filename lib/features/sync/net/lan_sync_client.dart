@@ -6,7 +6,8 @@ import '../model/entity_change.dart';
 import 'sync_protocol.dart';
 
 class PairResult {
-  PairResult({required this.token, required this.deviceId, required this.displayName});
+  PairResult(
+      {required this.token, required this.deviceId, required this.displayName});
   final String token;
   final String deviceId;
   final String displayName;
@@ -33,7 +34,8 @@ class SessionResult {
 
 /// Cliente HTTP del vinculado hacia el servidor del admin en la LAN.
 class LanSyncClient {
-  LanSyncClient({required this.host, required this.port, this.token, http.Client? client})
+  LanSyncClient(
+      {required this.host, required this.port, this.token, http.Client? client})
       : _client = client ?? http.Client();
 
   final String host;
@@ -41,7 +43,8 @@ class LanSyncClient {
   String? token;
   final http.Client _client;
 
-  Uri _uri(String path) => Uri(scheme: 'http', host: host, port: port, path: path);
+  Uri _uri(String path) =>
+      Uri(scheme: 'http', host: host, port: port, path: path);
 
   Map<String, String> get _authHeaders => {
         'content-type': 'application/json',
@@ -53,15 +56,22 @@ class LanSyncClient {
     required String pin,
     required String deviceId,
     required String displayName,
+    bool desdeCero = false,
   }) async {
     final res = await _client.post(
       _uri(SyncProtocol.pairPath),
       headers: const {'content-type': 'application/json'},
-      body: jsonEncode(encodePairRequest(
-          pin: pin, deviceId: deviceId, displayName: displayName)),
+      body: jsonEncode({
+        ...encodePairRequest(
+            pin: pin, deviceId: deviceId, displayName: displayName),
+        if (desdeCero) 'fullDownload': true
+      }),
     );
     _ensureOk(res);
     final m = jsonDecode(res.body) as Map<String, dynamic>;
+    if (desdeCero && m['fullDownload'] != true) {
+      throw StateError('Actualiza el principal antes de borrar y emparejar.');
+    }
     token = m['token'] as String;
     return PairResult(
       token: token!,
@@ -70,34 +80,50 @@ class LanSyncClient {
     );
   }
 
+  Future<Set<String>> exclusiones() async {
+    final res = await _client.get(_uri(SyncProtocol.seleccionPath),
+        headers: _authHeaders);
+    if (res.statusCode == 404) {
+      throw StateError(
+          'Actualiza la app del principal para sincronizar por opciones.');
+    }
+    _ensureOk(res);
+    return (jsonDecode(res.body)['excluded'] as List).cast<String>().toSet();
+  }
+
   /// Envía el changelog propio y obtiene el id de la sesión de revisión abierta
   /// en el admin.
   Future<ChangelogResult> pushChangelog({
     required String deviceId,
     required List<EntityChange> changes,
+    Set<String>? excluidas,
   }) async {
     final res = await _client.post(
       _uri(SyncProtocol.changelogPath),
       headers: _authHeaders,
-      body: jsonEncode(
-          encodeChangelogRequest(deviceId: deviceId, changes: changes)),
+      body: jsonEncode({
+        ...encodeChangelogRequest(deviceId: deviceId, changes: changes),
+        if (excluidas != null) 'excluded': excluidas.toList()
+      }),
     );
     _ensureOk(res);
     final m = jsonDecode(res.body) as Map<String, dynamic>;
     return ChangelogResult(
       sessionId: m['sessionId'] as String,
-      summary: (m['summary'] as Map?)?.map((k, v) => MapEntry('$k', v as int)) ??
-          const {},
+      summary:
+          (m['summary'] as Map?)?.map((k, v) => MapEntry('$k', v as int)) ??
+              const {},
     );
   }
 
   Future<SessionResult> pollSession(String sessionId) async {
-    final res =
-        await _client.get(_uri(SyncProtocol.sessionPath(sessionId)), headers: _authHeaders);
+    final res = await _client.get(_uri(SyncProtocol.sessionPath(sessionId)),
+        headers: _authHeaders);
     _ensureOk(res);
     final m = jsonDecode(res.body) as Map<String, dynamic>;
-    final status = SyncSessionStatus.values
-        .firstWhere((s) => s.name == m['status'], orElse: () => SyncSessionStatus.pending);
+    final status = SyncSessionStatus.values.firstWhere(
+        (s) => s.name == m['status'],
+        orElse: () => SyncSessionStatus.pending);
     return SessionResult(
       status: status,
       authoritative:

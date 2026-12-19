@@ -6,6 +6,8 @@ import 'package:isar_community/isar.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../data/models/sync_peer.dart';
+import '../../../data/repositories/settings_repository.dart';
+import '../seleccion_sync.dart';
 import '../model/entity_change.dart';
 import '../model/sync_decisions.dart';
 import '../model/sync_plan.dart';
@@ -22,6 +24,7 @@ class ReviewSession {
     required this.peerId,
     required this.peerName,
     required this.since,
+    this.cortes,
     required this.incoming,
     required this.plan,
   });
@@ -30,6 +33,7 @@ class ReviewSession {
   final int peerId;
   final String peerName;
   final DateTime since;
+  final CortesSync? cortes;
   final List<EntityChange> incoming;
   final SyncPlan plan;
 
@@ -109,7 +113,8 @@ class LanSyncServer {
   }
 
   Future<void> _finalize(ReviewSession s, SyncDecisions decisions) async {
-    final ownChangelog = await _engine.buildChangelog(s.since);
+    final ownChangelog =
+        await _engine.buildChangelog(s.since, cortes: s.cortes);
     final result = await _engine.mergeAsAdmin(
       incoming: s.incoming,
       ownChangelog: ownChangelog,
@@ -117,6 +122,7 @@ class LanSyncServer {
       decisions: decisions,
       newWatermark: DateTime.now(),
       peerId: s.peerId,
+      seleccion: s.cortes?.seleccion ?? const SeleccionSync(),
     );
     s
       ..authoritative = result.authoritative
@@ -136,7 +142,7 @@ class LanSyncServer {
       _cors(req);
       if (req.method == 'OPTIONS') {
         req.response.statusCode = HttpStatus.noContent;
-        return req.response.close();
+        return await req.response.close();
       }
 
       final path = req.uri.path;
@@ -150,6 +156,9 @@ class LanSyncServer {
         final peer = await _authenticate(req);
         if (peer == null) return _json(req, 401, {'error': 'unauthorized'});
         if (DataApi.handles(path)) return await _dataApi.handle(req);
+        if (req.method == 'GET' && path == SyncProtocol.seleccionPath) {
+          return _json(req, 200, {'excluded': await _exclusiones()});
+        }
         if (req.method == 'POST' && path == SyncProtocol.changelogPath) {
           return await _handleChangelog(req, peer);
         }
@@ -215,35 +224,72 @@ class LanSyncServer {
     final deviceId = body['deviceId'] as String? ?? '';
     if (deviceId.isEmpty) return _json(req, 400, {'error': 'no_device'});
 
+    final desdeCero = body['fullDownload'] == true;
+    if (desdeCero) {
+      final excluidas = await _exclusiones();
+      if (seccionesSync['Datos']!.keys.any(excluidas.contains)) {
+        return _json(req, 409, {
+          'error':
+              'Activa todos los datos del principal antes de borrar y emparejar.'
+        });
+      }
+    }
     final token = generatePairToken();
     await _upsertPeer(
       deviceId,
       body['displayName'] as String? ?? 'Dispositivo',
       token: token,
+      desdeCero: desdeCero,
       address: '${req.connectionInfo?.remoteAddress.address}',
     );
 
     _json(
       req,
       200,
-      encodePairResponse(
-        token: token,
-        deviceId: identity.deviceId,
-        displayName: identity.displayName,
-      ),
+      {
+        ...encodePairResponse(
+          token: token,
+          deviceId: identity.deviceId,
+          displayName: identity.displayName,
+        ),
+        if (desdeCero) 'fullDownload': true
+      },
     );
   }
 
+  Future<List<String>> _exclusiones() async =>
+      (await SettingsRepository(_isar).getOrCreate()).syncExclusions;
+
   Future<void> _handleChangelog(HttpRequest req, SyncPeer peer) async {
     final body = await _readJson(req);
-    final incoming = decodeChanges(body['changes']);
-    final plan = await _engine.classifyIncoming(incoming, peer.watermark);
+    final locales = await _exclusiones();
+    final solicitadas = (body['excluded'] as List?)?.cast<String>().toSet();
+    if (solicitadas == null &&
+        (locales.isNotEmpty || peer.syncPausedAt != null)) {
+      return _json(req, 409, {
+        'error': 'Actualiza la app del vinculado para sincronizar por opciones.'
+      });
+    }
+    if (solicitadas != null && !solicitadas.containsAll(locales)) {
+      return _json(req, 409,
+          {'error': 'Ha cambiado la selección. Vuelve a sincronizar.'});
+    }
+    final seleccion = SeleccionSync(solicitadas ?? const {});
+    final cortes = CortesSync(peer.watermark, peer.syncPausedAt, seleccion);
+    final incoming =
+        decodeChanges(body['changes']).map(seleccion.proyectar).toList();
+    if (incoming.any((c) => !seleccion.permite(c.collection.name))) {
+      return _json(req, 400, {'error': 'Se han recibido datos excluidos.'});
+    }
+    final plan = await _engine.classifyIncoming(incoming, peer.watermark,
+        cortes: cortes);
 
     final session = ReviewSession(
       id: const Uuid().v4(),
       peerId: peer.id,
       peerName: peer.displayName,
       since: peer.watermark,
+      cortes: cortes,
       incoming: incoming,
       plan: plan,
     );
@@ -294,7 +340,7 @@ class LanSyncServer {
   // --- Utilidades ---
 
   Future<SyncPeer> _upsertPeer(String deviceId, String displayName,
-      {String? token, String? address}) {
+      {String? token, String? address, bool desdeCero = false}) {
     return _isar.writeTxn(() async {
       final existing =
           await _isar.syncPeers.filter().deviceIdEqualTo(deviceId).findFirst();
@@ -302,6 +348,10 @@ class LanSyncServer {
       peer
         ..displayName = displayName
         ..remoteIsAdmin = false;
+      if (desdeCero) {
+        peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
+        peer.syncPausedAt = null;
+      }
       if (token != null) peer.pairToken = token;
       if (address != null) peer.lastAddress = address;
       final id = await _isar.syncPeers.put(peer);

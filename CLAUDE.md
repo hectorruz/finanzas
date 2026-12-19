@@ -336,11 +336,29 @@ sondea (`GET /sync/session/{id}`) hasta recoger el estado autoritativo. La UI
 El tráfico es **HTTP plano en la LAN (sin cifrar)**: aceptable en red doméstica,
 protegido por token; queda pendiente TLS autofirmado.
 
+**Qué sincronizar** (solo móviles, selección local en Ajustes → Sincronización Wi-Fi).
+`seleccion_sync.dart` contiene el catálogo, las dependencias y los cortes por
+colección. `AppSettings.syncExclusions` parte de una lista vacía y no se exporta.
+El vinculado consulta `GET /sync/selection` con token antes de enviar cambios y
+manda la unión de las exclusiones en `excluded`. El servidor comprueba la selección
+antes de clasificar. Las sesiones manuales y automáticas toman la selección al
+inicio. Para usar esta función hay que actualizar ambos extremos. La selección no
+restringe el acceso a la API de la webapp, que opera sobre la BD del principal.
+
+`SyncPeer.syncPausedAt` guarda en JSON el último corte de cada colección omitida.
+Se actualiza junto al watermark en la misma transacción. Al reanudar se usa el
+corte conservado para enviar cambios, incluidos borrados, y detectar conflictos.
+Las referencias obligatorias a cuentas y categorías pausan las opciones dependientes.
+Los vínculos opcionales entre movimientos, tickets y recurrentes se omiten cuando
+el destino está en pausa y se conservan en el receptor. Al reactivar el destino se
+vuelven a consultar también los registros que pudieron viajar sin el vínculo.
+
 **Ajustes del principal:** cada sesión confirmada incluye las preferencias
-autoritativas, aunque no haya movimientos nuevos. `SyncSettingsCodec` convierte
+seleccionadas por ambos, aunque no haya movimientos nuevos. `SyncSettingsCodec` convierte
 las referencias de los subtotales, las tarjetas del panel, los filtros de
 informes y las reglas de pago a UUID. El vinculado las resuelve tras aplicar
-las entidades, en la misma transacción que el watermark. Así los ajustes
+las entidades, en la misma transacción que el watermark. Solo se aplican claves
+presentes, también dentro de `reportConfig`. Así los ajustes
 hechos desde la webapp en el principal también llegan al otro móvil.
 `themeMode` (claro, oscuro o sistema) se conserva en cada dispositivo.
 El bloqueo solo se activa si el teléfono admite una credencial local.
@@ -361,9 +379,10 @@ instalado ya sembró sus categorías/cuentas por defecto (`SeedService`) con uui
 nuevos; al fusionar, el admin no las conoce → se añadirían en ambos lados
 (duplicados). Por eso el panel del vinculado (`sync_screen.dart`) ofrece, bajo
 los campos IP/puerto/PIN, un check **"Borrar datos de este dispositivo"**: al
-confirmar, `BackupService.wipeSyncableData()` limpia las 6 colecciones
-sincronizables + `merchantRules` (sin tocar `settings` ni `syncPeers`), empareja
-y sincroniza, adoptando los datos del principal. Como defensa de raíz,
+confirmar, ambos móviles verifican que las seis colecciones estén activas.
+El principal valida el PIN y confirma `fullDownload` antes de que
+`BackupService.wipeSyncableData()` limpie las 6 colecciones y `merchantRules`.
+Ambos reinician los cortes del par para recibir también los registros antiguos. Como defensa de raíz,
 `SeedService.seedIfEmpty()` **no siembra** si ya existe un `SyncPeer`
 `remoteIsAdmin==true` (este dispositivo es un vinculado que adopta del admin).
 

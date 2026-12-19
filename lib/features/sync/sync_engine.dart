@@ -14,6 +14,7 @@ import '../../data/repositories/settings_repository.dart';
 import 'model/entity_change.dart';
 import 'model/sync_decisions.dart';
 import 'model/sync_plan.dart';
+import 'seleccion_sync.dart';
 import 'sync_codec.dart';
 import 'sync_settings_codec.dart';
 
@@ -47,59 +48,86 @@ class SyncEngine {
 
   /// Todos los registros (incluidos tombstones) con `updatedAt` posterior a
   /// [since], codificados con las FKs como uuids.
-  Future<List<EntityChange>> buildChangelog(DateTime since) async {
+  Future<List<EntityChange>> buildChangelog(DateTime since,
+      {CortesSync? cortes}) async {
     final uuidOf = _uuidOfFrom(await _buildIdToUuid());
     final out = <EntityChange>[];
 
-    for (final a
-        in await _isar.accounts.filter().updatedAtGreaterThan(since).findAll()) {
-      out.add(_codec.encodeAccount(a, uuidOf));
+    final seleccion = cortes?.seleccion ?? const SeleccionSync();
+    if (seleccion.permite('account')) {
+      for (final a in await _isar.accounts
+          .filter()
+          .updatedAtGreaterThan(cortes?.desde(SyncCollection.account) ?? since)
+          .findAll()) {
+        out.add(_codec.encodeAccount(a, uuidOf));
+      }
     }
-    for (final c in await _isar.categories
-        .filter()
-        .updatedAtGreaterThan(since)
-        .findAll()) {
-      out.add(_codec.encodeCategory(c, uuidOf));
+    if (seleccion.permite('category')) {
+      for (final c in await _isar.categories
+          .filter()
+          .updatedAtGreaterThan(cortes?.desde(SyncCollection.category) ?? since)
+          .findAll()) {
+        out.add(_codec.encodeCategory(c, uuidOf));
+      }
     }
-    for (final r in await _isar.recurringRules
-        .filter()
-        .updatedAtGreaterThan(since)
-        .findAll()) {
-      out.add(_codec.encodeRecurring(r, uuidOf));
+    if (seleccion.permite('recurringRule')) {
+      for (final r in await _isar.recurringRules
+          .filter()
+          .updatedAtGreaterThan(
+              cortes?.desde(SyncCollection.recurringRule) ?? since)
+          .findAll()) {
+        out.add(_codec.encodeRecurring(r, uuidOf));
+      }
     }
-    for (final r
-        in await _isar.receipts.filter().updatedAtGreaterThan(since).findAll()) {
-      out.add(_codec.encodeReceipt(r, uuidOf));
+    if (seleccion.permite('receipt')) {
+      for (final r in await _isar.receipts
+          .filter()
+          .updatedAtGreaterThan(cortes?.desde(SyncCollection.receipt) ?? since)
+          .findAll()) {
+        out.add(_codec.encodeReceipt(r, uuidOf));
+      }
     }
-    for (final t in await _isar.transactions
-        .filter()
-        .updatedAtGreaterThan(since)
-        .findAll()) {
-      out.add(_codec.encodeTransaction(t, uuidOf));
+    if (seleccion.permite('transaction')) {
+      for (final t in await _isar.transactions
+          .filter()
+          .updatedAtGreaterThan(
+              cortes?.desde(SyncCollection.transaction) ?? since)
+          .findAll()) {
+        out.add(_codec.encodeTransaction(t, uuidOf));
+      }
     }
-    for (final g
-        in await _isar.goals.filter().updatedAtGreaterThan(since).findAll()) {
-      out.add(_codec.encodeGoal(g, uuidOf));
+    if (seleccion.permite('goal')) {
+      for (final g in await _isar.goals
+          .filter()
+          .updatedAtGreaterThan(cortes?.desde(SyncCollection.goal) ?? since)
+          .findAll()) {
+        out.add(_codec.encodeGoal(g, uuidOf));
+      }
     }
-    return out;
+    return out.map(seleccion.proyectar).toList();
   }
 
   // --- Clasificación (admin: cambios entrantes vs estado propio) ---
 
   Future<SyncPlan> classifyIncoming(
     List<EntityChange> incoming,
-    DateTime watermark,
-  ) async {
+    DateTime watermark, {
+    CortesSync? cortes,
+  }) async {
     final uuidOf = _uuidOfFrom(await _buildIdToUuid());
     final localByUuid = <String, EntityChange>{};
     for (final change in incoming) {
-      final local = await _encodeLocalByUuid(change.collection, change.uuid, uuidOf);
-      if (local != null) localByUuid[change.uuid] = local;
+      final local =
+          await _encodeLocalByUuid(change.collection, change.uuid, uuidOf);
+      if (local != null) {
+        localByUuid[change.uuid] = cortes?.seleccion.proyectar(local) ?? local;
+      }
     }
     return classifyChanges(
       incoming: incoming,
       localByUuid: localByUuid,
       watermark: watermark,
+      desde: cortes?.desde,
     );
   }
 
@@ -116,6 +144,7 @@ class SyncEngine {
     required SyncDecisions decisions,
     required DateTime newWatermark,
     int? peerId,
+    SeleccionSync seleccion = const SeleccionSync(),
   }) async {
     final approved = _resolveApproved(plan, decisions, newWatermark);
 
@@ -124,13 +153,16 @@ class SyncEngine {
       final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
       final categorias =
           await _isar.categories.filter().deletedAtIsNull().findAll();
-      final settings =
-          await _isar.settings.get(SettingsRepository.idAjustes) ?? AppSettings();
-      if (peerId != null) await _setWatermarkInTxn(peerId, newWatermark);
+      final settings = await _isar.settings.get(SettingsRepository.idAjustes) ??
+          AppSettings();
+      if (peerId != null) {
+        await _setWatermarkInTxn(peerId, newWatermark, seleccion);
+      }
       return _settingsCodec.encode(
         settings,
         {for (final cuenta in cuentas) cuenta.id: cuenta.uuid},
         {for (final categoria in categorias) categoria.id: categoria.uuid},
+        seleccion: seleccion,
       );
     });
 
@@ -146,7 +178,7 @@ class SyncEngine {
     for (final entry in union.entries) {
       for (final uuid in entry.value) {
         final current = await _encodeLocalByUuid(entry.key, uuid, uuidOf);
-        if (current != null) authoritative.add(current);
+        if (current != null) authoritative.add(seleccion.proyectar(current));
       }
     }
 
@@ -163,6 +195,7 @@ class SyncEngine {
     List<EntityChange> authoritative, {
     required DateTime newWatermark,
     int? peerId,
+    SeleccionSync seleccion = const SeleccionSync(),
     Map<String, dynamic>? settings,
     bool admiteBloqueo = false,
   }) {
@@ -176,7 +209,8 @@ class SyncEngine {
       if (settings != null) {
         const id = SettingsRepository.idAjustes;
         final actual = await _isar.settings.get(id) ?? AppSettings();
-        final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
+        final cuentas =
+            await _isar.accounts.filter().deletedAtIsNull().findAll();
         final categorias =
             await _isar.categories.filter().deletedAtIsNull().findAll();
         _settingsCodec.apply(
@@ -188,7 +222,9 @@ class SyncEngine {
         );
         await _isar.settings.put(actual);
       }
-      if (peerId != null) await _setWatermarkInTxn(peerId, newWatermark);
+      if (peerId != null) {
+        await _setWatermarkInTxn(peerId, newWatermark, seleccion);
+      }
       return true;
     });
   }
@@ -279,10 +315,13 @@ class SyncEngine {
 
   // --- Watermark / peers ---
 
-  Future<void> _setWatermarkInTxn(int peerId, DateTime watermark) async {
+  Future<void> _setWatermarkInTxn(
+      int peerId, DateTime watermark, SeleccionSync seleccion) async {
     final peer = await _isar.syncPeers.get(peerId);
     if (peer == null) return;
     peer
+      ..syncPausedAt = CortesSync(peer.watermark, peer.syncPausedAt, seleccion)
+          .siguientesPausas()
       ..watermark = watermark
       ..lastSyncAt = DateTime.now();
     await _isar.syncPeers.put(peer);
@@ -355,7 +394,8 @@ class SyncEngine {
         final r = await _isar.receipts.filter().uuidEqualTo(uuid).findFirst();
         return r == null ? null : _codec.encodeReceipt(r, uuidOf);
       case SyncCollection.transaction:
-        final t = await _isar.transactions.filter().uuidEqualTo(uuid).findFirst();
+        final t =
+            await _isar.transactions.filter().uuidEqualTo(uuid).findFirst();
         return t == null ? null : _codec.encodeTransaction(t, uuidOf);
       case SyncCollection.goal:
         final g = await _isar.goals.filter().uuidEqualTo(uuid).findFirst();

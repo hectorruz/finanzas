@@ -10,6 +10,8 @@ class SyncProtocol {
   /// Emparejamiento: sin token, autenticado por PIN de 6 dígitos.
   static const pairPath = '/pair';
 
+  static const seleccionPath = '/sync/selection';
+
   /// El vinculado envía su changelog; el admin abre una sesión de revisión.
   static const changelogPath = '/sync/changelog';
 

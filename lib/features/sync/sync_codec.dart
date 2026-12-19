@@ -229,9 +229,13 @@ class SyncCodec {
       ..toAccountId =
           idOf(SyncCollection.account, d['toAccountUuid'] as String?)
       ..categoryId = idOf(SyncCollection.category, d['categoryUuid'] as String?)
-      ..recurringRuleId =
-          idOf(SyncCollection.recurringRule, d['recurringRuleUuid'] as String?)
-      ..receiptId = idOf(SyncCollection.receipt, d['receiptUuid'] as String?);
+      ..recurringRuleId = d.containsKey('recurringRuleUuid')
+          ? idOf(
+              SyncCollection.recurringRule, d['recurringRuleUuid'] as String?)
+          : target.recurringRuleId
+      ..receiptId = d.containsKey('receiptUuid')
+          ? idOf(SyncCollection.receipt, d['receiptUuid'] as String?)
+          : target.receiptId;
   }
 
   void applyRecurring(RecurringRule target, EntityChange c, IdOf idOf) {
@@ -276,8 +280,9 @@ class SyncCodec {
       ..rawText = d['rawText'] as String? ?? ''
       ..categoryId = idOf(SyncCollection.category, d['categoryUuid'] as String?)
       ..accountId = idOf(SyncCollection.account, d['accountUuid'] as String?)
-      ..transactionId =
-          idOf(SyncCollection.transaction, d['transactionUuid'] as String?);
+      ..transactionId = d.containsKey('transactionUuid')
+          ? idOf(SyncCollection.transaction, d['transactionUuid'] as String?)
+          : target.transactionId;
   }
 
   void applyGoal(Goal target, EntityChange c, IdOf idOf) {

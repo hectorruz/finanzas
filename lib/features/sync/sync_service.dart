@@ -15,6 +15,7 @@ import 'net/sync_foreground_service.dart';
 import 'net/sync_identity.dart';
 import 'net/sync_protocol.dart';
 import 'net/webapp_assets.dart';
+import 'seleccion_sync.dart';
 import 'sync_engine.dart';
 
 // ===================== Lado ADMIN: servidor =====================
@@ -255,15 +256,25 @@ class LinkedSyncService {
     required String host,
     required int port,
     required String pin,
+    Future<void> Function()? limpiar,
   }) async {
     final identity = await ensureIdentity(_settings);
     final client = LanSyncClient(host: host, port: port);
     try {
+      if (limpiar != null) {
+        final excluidas = (await _settings.getOrCreate()).syncExclusions;
+        if (seccionesSync['Datos']!.keys.any(excluidas.contains)) {
+          throw StateError(
+              'Para borrar y emparejar, activa todos los datos en ambos móviles.');
+        }
+      }
       final res = await client.pair(
           pin: pin,
           deviceId: identity.deviceId,
-          displayName: identity.displayName);
-      await _upsertAdminPeer(res, host, port);
+          displayName: identity.displayName,
+          desdeCero: limpiar != null);
+      if (limpiar != null) await limpiar();
+      await _upsertAdminPeer(res, host, port, desdeCero: limpiar != null);
       return res.displayName;
     } finally {
       client.close();
@@ -291,9 +302,17 @@ class LinkedSyncService {
 
     final client = LanSyncClient(host: host, port: port, token: peer.pairToken);
     try {
-      final changes = await _engine.buildChangelog(peer.watermark);
+      final seleccion = SeleccionSync({
+        ...(await _settings.getOrCreate()).syncExclusions,
+        ...await client.exclusiones(),
+      });
+      final cortes = CortesSync(peer.watermark, peer.syncPausedAt, seleccion);
+      final changes =
+          await _engine.buildChangelog(peer.watermark, cortes: cortes);
       final pushed = await client.pushChangelog(
-          deviceId: identity.deviceId, changes: changes);
+          deviceId: identity.deviceId,
+          changes: changes,
+          excluidas: seleccion.excluidas);
 
       final deadline = DateTime.now().add(timeout);
       while (DateTime.now().isBefore(deadline)) {
@@ -311,9 +330,11 @@ class LinkedSyncService {
             newWatermark: session.newWatermark ?? DateTime.now(),
             peerId: peer.id,
             settings: ajustes,
+            seleccion: seleccion,
             admiteBloqueo: admiteBloqueo,
           );
-          final ajustesRecibidos = aplicado && ajustes != null;
+          final ajustesRecibidos =
+              aplicado && ajustes != null && ajustes.isNotEmpty;
           if (ajustesRecibidos) await _actualizarLector?.call(_settings);
           return SyncOutcome(
             applied: aplicado ? auth.length : 0,
@@ -364,13 +385,18 @@ class LinkedSyncService {
     }
   }
 
-  Future<void> _upsertAdminPeer(PairResult res, String host, int port) async {
+  Future<void> _upsertAdminPeer(PairResult res, String host, int port,
+      {required bool desdeCero}) async {
     await _isar.writeTxn(() async {
       final existing = await _isar.syncPeers
           .filter()
           .deviceIdEqualTo(res.deviceId)
           .findFirst();
       final peer = existing ?? (SyncPeer()..deviceId = res.deviceId);
+      if (desdeCero) {
+        peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
+        peer.syncPausedAt = null;
+      }
       peer
         ..displayName = res.displayName
         ..remoteIsAdmin = true

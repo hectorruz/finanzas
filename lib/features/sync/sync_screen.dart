@@ -13,6 +13,7 @@ import 'net/lan_sync_server.dart';
 import 'net/sync_protocol.dart';
 import 'net/sync_qr.dart';
 import 'qr_scan_screen.dart';
+import 'seleccion_sync_screen.dart';
 import 'sync_reminder_planner.dart';
 import 'sync_reminder_service.dart';
 import 'sync_review_screen.dart';
@@ -33,6 +34,23 @@ class SyncScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           const _HttpWarning(),
+          ListTile(
+            leading: const Icon(Icons.tune),
+            title: const Text('Qué sincronizar'),
+            subtitle: const Text('Elegir datos y ajustes entre móviles'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final ajustes =
+                  await ref.read(settingsRepositoryProvider).getOrCreate();
+              if (!context.mounted) return;
+              await Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        SeleccionSyncScreen(excluidas: ajustes.syncExclusions),
+                  ));
+            },
+          ),
           const SizedBox(height: 8),
           if (isAdmin) const _ServerPanel() else const _ClientPanel(),
         ],
@@ -412,13 +430,13 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
     final host = _host.text.trim();
     final port = _portNum;
     try {
-      if (_wipeOnPair) {
-        await ref.read(backupServiceProvider).wipeSyncableData();
-      }
       final name = await ref.read(linkedSyncServiceProvider).pair(
             host: host,
             port: port,
             pin: _pin.text.trim(),
+            limpiar: _wipeOnPair
+                ? ref.read(backupServiceProvider).wipeSyncableData
+                : null,
           );
       setState(() {
         _paired = true;
@@ -430,8 +448,9 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
       // Tras borrar, sincroniza de inmediato para adoptar los datos del
       // principal y que ambos queden idénticos.
       if (_wipeOnPair) {
-        final outcome =
-            await ref.read(linkedSyncServiceProvider).sync(host: host, port: port);
+        final outcome = await ref
+            .read(linkedSyncServiceProvider)
+            .sync(host: host, port: port);
         if (mounted) {
           setState(() {
             _wipeOnPair = false;
@@ -454,9 +473,10 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
       builder: (ctx) => AlertDialog(
         title: const Text('Borrar datos de este dispositivo'),
         content: const Text(
-          'Se borrarán las cuentas, categorías, movimientos, tickets y '
-          'objetivos de ESTE dispositivo, y adoptará los del principal al '
-          'sincronizar. Sirve para que ambos queden iguales, sin duplicados. '
+          'Se borrarán las cuentas, categorías, movimientos, tickets, '
+          'reglas recurrentes, objetivos y reglas de comercio de este móvil. '
+          'Adoptará los datos del principal al '
+          'sincronizar. Requiere activar todos los datos en ambos móviles. '
           'Esta acción no se puede deshacer.',
         ),
         actions: [
@@ -628,9 +648,8 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             value: _wipeOnPair,
-            onChanged: _busy
-                ? null
-                : (v) => setState(() => _wipeOnPair = v ?? false),
+            onChanged:
+                _busy ? null : (v) => setState(() => _wipeOnPair = v ?? false),
             title: const Text('Borrar datos de este dispositivo'),
             subtitle: const Text(
                 'Empieza en limpio y adopta los datos del principal (evita '

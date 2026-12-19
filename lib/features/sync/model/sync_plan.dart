@@ -58,6 +58,7 @@ SyncPlan classifyChanges({
   required List<EntityChange> incoming,
   required Map<String, EntityChange> localByUuid,
   required DateTime watermark,
+  DateTime Function(SyncCollection)? desde,
 }) {
   final additions = <EntityChange>[];
   final cleanUpdates = <EntityChange>[];
@@ -76,7 +77,8 @@ SyncPlan classifyChanges({
       continue;
     }
 
-    final adminTouched = local.updatedAt.isAfter(watermark);
+    final adminTouched =
+        local.updatedAt.isAfter(desde?.call(remote.collection) ?? watermark);
     if (adminTouched) {
       conflicts.add(SyncConflict(local: local, remote: remote));
     } else {

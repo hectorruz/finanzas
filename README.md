@@ -26,7 +26,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Dashboard** | Rejilla de tarjetas configurable (saldo total, saldos por cuenta, comparativa mensual, últimos movimientos, alta rápida, escanear ticket, objetivos) y **modo privacidad** (el ojo de la barra superior oculta todos los importes). |
 | **Objetivos** | Metas de ahorro con dos modos de planificación: aporto X €/mes → fecha estimada, o fijo la fecha → aporte mensual necesario. |
 | **Informes** | Informe con portada de tarjetas personalizable, evolución temporal, rankings por categoría/cuenta/concepto y desglose de categorías principales y subcategorías configurable; incluye medias, récords y comparativa con el periodo anterior y se exporta a **PDF** y a **Excel**. Los gastos aplazados se imputan exclusivamente por su fecha de cobro. |
-| **Sincronización LAN** | Dos móviles (principal ↔ vinculado) se sincronizan por Wi-Fi con emparejamiento por PIN o QR. El vinculado adopta los ajustes del principal, incluidos subtotales y detección de pagos, y conserva su tema claro u oscuro. Los conflictos en los datos se resuelven en una pantalla de revisión. |
+| **Sincronización LAN** | Dos móviles (principal ↔ vinculado) se sincronizan por Wi-Fi con emparejamiento por PIN o QR. En **Sincronización Wi-Fi → Qué sincronizar** puedes marcar secciones completas u opciones individuales. Solo se comparte lo que permitan ambos móviles. Los datos viajan en ambos sentidos y los ajustes los envía el principal. El tema claro u oscuro sigue siendo local. Los conflictos en los datos se resuelven en una pantalla de revisión. |
 | **Webapp de escritorio** | El propio móvil sirve una app web completa: abre `http://<ip-del-móvil>:<puerto>` desde cualquier navegador de la misma Wi-Fi. |
 | **Copias de seguridad** | Export/import JSON manual y copias automáticas a **Nextcloud** (WebDAV) o **Google Drive**, con frecuencia, retención y aviso de fallo. |
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
@@ -192,6 +192,12 @@ android/
   para que el sistema no suba la base de datos —con los tokens de sincronización— sin
   consentimiento. Sacar datos del móvil es siempre una acción explícita: export JSON,
   copia a Nextcloud/Drive o sincronización LAN.
+- Para elegir qué sincronizar, actualiza ambos móviles. Por defecto está todo marcado.
+  Desmarcar una opción conserva los datos locales. Al reactivarla se recuperan los
+  cambios pendientes y se aplican los ajustes elegidos del principal. Si desactivas
+  cuentas o categorías, también se pausan las opciones que las necesitan.
+  Esta selección solo afecta al intercambio entre móviles. La web sigue accediendo
+  a los datos del principal y el reloj mantiene su propia conexión.
 - El tráfico de sincronización y de la webapp es **HTTP plano dentro de la red local**,
   protegido por token de emparejamiento (pendiente TLS autofirmado).
 - Peticiones a internet: solo las que tú actives (Nextcloud / Google Drive).

@@ -35,6 +35,9 @@ class SyncPeer {
   /// una fusión confirmada por ambas partes.
   DateTime watermark = DateTime.fromMillisecondsSinceEpoch(0);
 
+  /// Cortes que se conservan al pausar colecciones (JSON local).
+  String? syncPausedAt;
+
   /// Cuándo se completó el último sync con este par (informativo).
   DateTime? lastSyncAt;
 

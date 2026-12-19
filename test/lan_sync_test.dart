@@ -62,6 +62,85 @@ void main() {
     };
   }
 
+  test('ambos móviles eligen, conservan lo excluido y recuperan cambios',
+      () async {
+    final principal = SettingsRepository(adminDb);
+    final local = SettingsRepository(linkedDb);
+    final linked = LinkedSyncService(linkedDb, linkedEngine, local);
+    await linked.pair(host: '127.0.0.1', port: port, pin: '123456');
+    Future<SyncOutcome> sincronizar() =>
+        linked.sync(host: '127.0.0.1', port: port);
+    await principal.update((s) => s
+      ..syncExclusions = ['category', 'hideAmounts']
+      ..hideAmounts = true
+      ..amoled = true
+      ..backupHour = 15
+      ..reportConfig =
+          const ReportConfig(showPercentages: false, balance: true).encode());
+    await local.update((s) => s
+      ..syncExclusions = ['account', 'backupHour', 'report.balance']
+      ..backupHour = 8
+      ..hideAmounts = false
+      ..reportConfig =
+          const ReportConfig(showPercentages: true, balance: false).encode());
+    await AccountRepository(adminDb).save(Account()..name = 'Banco');
+    await CategoryRepository(linkedDb).save(Category()..name = 'Café');
+    await sincronizar();
+    await sincronizar();
+    expect(await linkedDb.accounts.count(), 0);
+    expect(await adminDb.categories.count(), 0);
+    final ajustes = await local.getOrCreate();
+    expect(ajustes.amoled, isTrue);
+    expect(ajustes.backupHour, 8);
+    expect(ajustes.hideAmounts, isFalse);
+    expect(ReportConfig.decode(ajustes.reportConfig).balance, isFalse);
+    expect(ReportConfig.decode(ajustes.reportConfig).showPercentages, isFalse);
+    expect(server.debugSessions.last.settings, isNot(contains('backupHour')));
+    expect(server.debugSessions.last.settings, isNot(contains('hideAmounts')));
+    await principal.update((s) => s.syncExclusions = []);
+    await local.update((s) => s.syncExclusions = []);
+    await sincronizar();
+    expect(await linkedDb.accounts.count(), 1);
+    expect(await adminDb.categories.count(), 1);
+    expect((await local.getOrCreate()).backupHour, 15);
+    expect((await sincronizar()).applied, 0);
+  });
+
+  test('borrar y emparejar no borra si faltan datos en la selección', () async {
+    await SettingsRepository(adminDb)
+        .update((s) => s.syncExclusions = ['goal']);
+    final linked =
+        LinkedSyncService(linkedDb, linkedEngine, SettingsRepository(linkedDb));
+    var borrado = false;
+    await expectLater(
+        linked.pair(
+            host: '127.0.0.1',
+            port: port,
+            pin: '123456',
+            limpiar: () async {
+              borrado = true;
+            }),
+        throwsA(isA<LanSyncException>()));
+    expect(borrado, isFalse);
+  });
+
+  test('al volver a emparejar en limpio descarga también los datos antiguos',
+      () async {
+    final linked =
+        LinkedSyncService(linkedDb, linkedEngine, SettingsRepository(linkedDb));
+    await AccountRepository(adminDb).save(Account()..name = 'Banco');
+    await linked.pair(host: '127.0.0.1', port: port, pin: '123456');
+    await linked.sync(host: '127.0.0.1', port: port);
+    await linked.pair(
+        host: '127.0.0.1',
+        port: port,
+        pin: '123456',
+        limpiar: () => linkedDb.writeTxn(() => linkedDb.accounts.clear()));
+    expect(await linkedDb.accounts.count(), 0);
+    await linked.sync(host: '127.0.0.1', port: port);
+    expect(await linkedDb.accounts.count(), 1);
+  });
+
   test('altas sin conflicto convergen solas, sin revisión', () async {
     // El vinculado tiene datos.
     final accId =
