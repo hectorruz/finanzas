@@ -154,20 +154,10 @@ class SyncEngine {
 
     final ajustes = await _isar.writeTxn(() async {
       await _applyApprovedInTxn(approved);
-      final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
-      final categorias =
-          await _isar.categories.filter().deletedAtIsNull().findAll();
-      final settings = await _isar.settings.get(SettingsRepository.idAjustes) ??
-          AppSettings();
       if (peerId != null) {
         await _setWatermarkInTxn(peerId, newWatermark, seleccion);
       }
-      return _settingsCodec.encode(
-        settings,
-        {for (final cuenta in cuentas) cuenta.id: cuenta.uuid},
-        {for (final categoria in categorias) categoria.id: categoria.uuid},
-        seleccion: seleccion,
-      );
+      return ajustesEnTxn(seleccion);
     });
 
     // Estado definitivo para el vinculado: la versión post-fusión de todo lo que
@@ -209,28 +199,51 @@ class SyncEngine {
         // Una sesión más antigua puede llegar después de otra ya aplicada.
         if (peer == null || peer.watermark.isAfter(newWatermark)) return false;
       }
-      await _applyApprovedInTxn(authoritative);
-      if (settings != null) {
-        const id = SettingsRepository.idAjustes;
-        final actual = await _isar.settings.get(id) ?? AppSettings();
-        final cuentas =
-            await _isar.accounts.filter().deletedAtIsNull().findAll();
-        final categorias =
-            await _isar.categories.filter().deletedAtIsNull().findAll();
-        _settingsCodec.apply(
-          actual,
-          settings,
-          {for (final cuenta in cuentas) cuenta.uuid: cuenta.id},
-          {for (final categoria in categorias) categoria.uuid: categoria.id},
-          admiteBloqueo: admiteBloqueo,
-        );
-        await _isar.settings.put(actual);
-      }
+      await adoptarEnTxn(authoritative, settings, admiteBloqueo);
       if (peerId != null) {
         await _setWatermarkInTxn(peerId, newWatermark, seleccion);
       }
       return true;
     });
+  }
+
+  Future<List<EntityChange>> instantanea(SeleccionSync seleccion) {
+    final inicio = DateTime.fromMillisecondsSinceEpoch(-1);
+    return buildChangelog(inicio, cortes: CortesSync(inicio, null, seleccion));
+  }
+
+  Future<Map<String, dynamic>> ajustesEnTxn(SeleccionSync seleccion) async {
+    final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
+    final categorias =
+        await _isar.categories.filter().deletedAtIsNull().findAll();
+    final settings =
+        await _isar.settings.get(SettingsRepository.idAjustes) ?? AppSettings();
+    return _settingsCodec.encode(
+      settings,
+      {for (final cuenta in cuentas) cuenta.id: cuenta.uuid},
+      {for (final categoria in categorias) categoria.id: categoria.uuid},
+      seleccion: seleccion,
+    );
+  }
+
+  Future<void> adoptarEnTxn(List<EntityChange> authoritative,
+      Map<String, dynamic>? settings, bool admiteBloqueo) async {
+    await _applyApprovedInTxn(authoritative);
+    if (settings != null) {
+      const id = SettingsRepository.idAjustes;
+      final actual = await _isar.settings.get(id) ?? AppSettings();
+      final cuentas = await _isar.accounts.filter().deletedAtIsNull().findAll();
+      final categorias =
+          await _isar.categories.filter().deletedAtIsNull().findAll();
+      _settingsCodec.apply(
+        actual,
+        settings,
+        {for (final cuenta in cuentas) cuenta.uuid: cuenta.id},
+        {for (final categoria in categorias) categoria.uuid: categoria.id},
+        admiteBloqueo: admiteBloqueo,
+      );
+      await _isar.settings.put(actual);
+    }
   }
 
   /// Traduce plan + decisiones a la lista de cambios a aplicar en la BD del

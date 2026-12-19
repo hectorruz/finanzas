@@ -4,6 +4,7 @@
 
 - Se rechazan copias incompletas antes de reemplazar datos y se conserva la cuenta del ticket al restaurar.
 - La restauración muestra una comparación y conserva un respaldo local recuperable, independiente de la nube.
+- El emparejamiento con borrado descarga y comprueba los datos antes de sustituirlos.
 
 ## v1.7.0
 

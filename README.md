@@ -215,6 +215,10 @@ Las copias de las versiones 1 a 3 se comprueban antes de importar. Una copia da�
 
 Al restaurar desde un archivo, Drive o Nextcloud, compara los recuentos antes de confirmar. En Ajustes → Copias de seguridad → Recuperación local puedes tocar el último respaldo para restaurarlo o eliminarlo con la papelera. Solo se conserva uno. Las fotos permanecen en su ubicación original.
 
+### Adopción de datos
+
+Al borrar y emparejar, se descarga y valida primero el contenido del principal. Puedes comparar las cantidades y cancelar. Se conserva un respaldo local con la memoria de comercios.
+
 ## 📚 Más documentación
 
 - **[CLAUDE.md](CLAUDE.md)** — guía técnica larga: decisiones de diseño, detalles de cada

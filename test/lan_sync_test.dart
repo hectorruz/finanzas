@@ -1,4 +1,6 @@
 import 'package:finanzas/data/models/account.dart';
+import 'package:finanzas/data/backup_service.dart';
+import 'package:finanzas/data/models/merchant_rule.dart';
 import 'package:finanzas/data/models/app_settings.dart';
 import 'package:finanzas/data/models/category.dart';
 import 'package:finanzas/data/models/transaction.dart';
@@ -117,8 +119,9 @@ void main() {
             host: '127.0.0.1',
             port: port,
             pin: '123456',
-            limpiar: () async {
+            confirmar: (_, descarga) async {
               borrado = true;
+              return true;
             }),
         throwsA(isA<LanSyncException>()));
     expect(borrado, isFalse);
@@ -135,8 +138,8 @@ void main() {
         host: '127.0.0.1',
         port: port,
         pin: '123456',
-        limpiar: () => linkedDb.writeTxn(() => linkedDb.accounts.clear()));
-    expect(await linkedDb.accounts.count(), 0);
+        confirmar: (_, descarga) async => true);
+    expect(await linkedDb.accounts.count(), 1);
     await linked.sync(host: '127.0.0.1', port: port);
     expect(await linkedDb.accounts.count(), 1);
   });
@@ -403,4 +406,63 @@ void main() {
     );
     client.close();
   });
+
+  test('adopción sustituye solo tras confirmar y permite recuperar lo anterior',
+      () async {
+    final vinculado =
+        LinkedSyncService(linkedDb, linkedEngine, SettingsRepository(linkedDb));
+    await AccountRepository(adminDb).save(Account()..name = 'Principal');
+    await AccountRepository(linkedDb).save(Account()..name = 'Local');
+    await linkedDb.writeTxn(
+        () => linkedDb.merchantRules.put(MerchantRule()..merchant = 'pan'));
+    await vinculado.pair(
+        host: '127.0.0.1',
+        port: port,
+        pin: '123456',
+        confirmar: (antes, d) async {
+          expect(antes.datos.cuentas.single.name, 'Local');
+          expect(d.recuentos['accounts'], 1);
+          expect((await linkedDb.accounts.where().findFirst())!.name, 'Local');
+          return true;
+        });
+    expect(
+        (await linkedDb.accounts.where().findAll()).single.name, 'Principal');
+    expect(await adminDb.accounts.count(), 1);
+    expect(await linkedDb.merchantRules.count(), 0);
+    final servicio = BackupService(linkedDb);
+    await servicio.restaurar((await servicio.recuperar())!);
+    expect((await linkedDb.accounts.where().findAll()).single.name, 'Local');
+    expect(await linkedDb.merchantRules.count(), 1);
+  });
+
+  for (final motivo in [
+    'cancelar',
+    'desconectar',
+    'editar principal',
+    'editar vinculado'
+  ]) {
+    test('conserva los datos al $motivo durante el emparejamiento', () async {
+      final vinculado = LinkedSyncService(
+          linkedDb, linkedEngine, SettingsRepository(linkedDb));
+      await AccountRepository(linkedDb).save(Account()..name = 'Conservar');
+      await expectLater(
+          vinculado.pair(
+              host: '127.0.0.1',
+              port: port,
+              pin: '123456',
+              confirmar: (antes, d) async {
+                if (motivo == 'cancelar') return false;
+                if (motivo == 'desconectar') await server.stop();
+                if (motivo.startsWith('editar'))
+                  await AccountRepository(
+                          motivo == 'editar principal' ? adminDb : linkedDb)
+                      .save(Account()..name = 'Nueva');
+                return true;
+              }),
+          throwsA(anything));
+      expect((await linkedDb.accounts.where().findFirst())!.name, 'Conservar');
+      expect(await vinculado.savedAdminPeers(), isEmpty);
+      expect(await BackupService(linkedDb).recuperar(), isNull);
+    });
+  }
 }

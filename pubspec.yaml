@@ -65,6 +65,7 @@ dependencies:
   syncfusion_flutter_xlsio: ^28.2.9
 
   uuid: ^4.4.0
+  crypto: ^3.0.7
   cupertino_icons: ^1.0.6
   qr_flutter: ^4.1.0
 

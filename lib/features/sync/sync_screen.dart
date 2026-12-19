@@ -5,7 +5,12 @@ import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import '../../core/router/app_router.dart';
-import '../../data/backup_service.dart';
+import '../settings/recuperacion_local.dart';
+import '../notifications/notification_service.dart';
+import '../../data/repositories/recurring_repository.dart';
+import '../../data/repositories/receipt_repository.dart';
+import '../dashboard/dashboard_providers.dart';
+import '../payments/payment_reader_sync.dart';
 import '../../data/models/app_settings.dart';
 import '../../data/models/sync_peer.dart';
 import '../../data/repositories/settings_repository.dart';
@@ -418,11 +423,6 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
   }
 
   Future<void> _pair() async {
-    // Opción "borrar datos de este dispositivo": se confirma ANTES de tocar
-    // nada. Deja el móvil limpio para adoptar los datos del principal sin
-    // duplicar los defaults que sembró al instalarse.
-    if (_wipeOnPair && !await _confirmWipe()) return;
-
     setState(() {
       _busy = true;
       _status = null;
@@ -430,68 +430,58 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
     final host = _host.text.trim();
     final port = _portNum;
     try {
+      final adoptar = _wipeOnPair;
+      var anteriores = <int>[];
       final name = await ref.read(linkedSyncServiceProvider).pair(
             host: host,
             port: port,
             pin: _pin.text.trim(),
-            limpiar: _wipeOnPair
-                ? ref.read(backupServiceProvider).wipeSyncableData
-                : null,
+            confirmar: !adoptar
+                ? null
+                : (anterior, descarga) async {
+                    anteriores =
+                        anterior.datos.reglas.map((r) => r.id).toList();
+                    return mounted &&
+                        await compararDatos(
+                            context, anterior, descarga.recuentos,
+                            origen: 'Móvil principal',
+                            fecha: descarga.fecha,
+                            emparejar: true);
+                  },
           );
+      if (!mounted) return;
       setState(() {
         _paired = true;
         _showForm = false;
-        _status = _wipeOnPair
-            ? 'Emparejado con $name. Sincronizando…'
+        _wipeOnPair = false;
+        _status = adoptar
+            ? 'Datos adoptados de $name. Respaldo disponible en Copias de seguridad.'
             : 'Emparejado con $name.';
       });
-      // Tras borrar, sincroniza de inmediato para adoptar los datos del
-      // principal y que ambos queden idénticos.
-      if (_wipeOnPair) {
-        final outcome = await ref
-            .read(linkedSyncServiceProvider)
-            .sync(host: host, port: port);
-        if (mounted) {
-          setState(() {
-            _wipeOnPair = false;
-            _status = outcome.rejected
-                ? 'Emparejado, pero el principal rechazó la sincronización.'
-                : 'Datos adoptados del principal ($name).';
-          });
+      if (adoptar) {
+        try {
+          ref.invalidate(merchantStatsProvider);
+          ref.invalidate(totalBalanceProvider);
+          ref.invalidate(balanceSubtotalsProvider);
+          final avisos = ref.read(recurringNotificationServiceProvider);
+          final ajustes = ref.read(settingsRepositoryProvider);
+          await ref.read(recurringRepositoryProvider).materializeDue();
+          await avisos.rescheduleAll(anteriores: anteriores);
+          await syncPaymentReaderToNative(ajustes);
+        } catch (e) {
+          if (mounted) {
+            setState(() => _status =
+                'Datos adoptados. No se pudieron actualizar avisos o pagos. $e');
+          }
         }
       }
+    } on EmparejamientoCancelado {
+      if (mounted) setState(() => _status = 'Emparejamiento cancelado.');
     } catch (e) {
-      setState(() => _status = 'No se pudo emparejar: $e');
+      if (mounted) setState(() => _status = 'No se pudo emparejar. $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<bool> _confirmWipe() async {
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Borrar datos de este dispositivo'),
-        content: const Text(
-          'Se borrarán las cuentas, categorías, movimientos, tickets, '
-          'reglas recurrentes, objetivos y reglas de comercio de este móvil. '
-          'Adoptará los datos del principal al '
-          'sincronizar. Requiere activar todos los datos en ambos móviles. '
-          'Esta acción no se puede deshacer.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Borrar y emparejar'),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
   }
 
   Future<void> _scanQr() async {

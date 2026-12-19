@@ -8,6 +8,8 @@ import 'package:uuid/uuid.dart';
 import '../../../data/models/sync_peer.dart';
 import '../../../data/repositories/settings_repository.dart';
 import '../seleccion_sync.dart';
+import '../descarga_inicial.dart';
+import '../../../data/models/app_settings.dart';
 import '../model/entity_change.dart';
 import '../model/sync_decisions.dart';
 import '../model/sync_plan.dart';
@@ -79,6 +81,13 @@ class LanSyncServer {
   final void Function(ReviewSession)? onSession;
 
   final Map<String, ReviewSession> _sessions = {};
+  final _descargas = <String,
+      ({
+    String dispositivo,
+    DateTime fecha,
+    String huella,
+    List<String> excluidas
+  })>{};
   HttpServer? _server;
 
   bool get isRunning => _server != null;
@@ -101,6 +110,7 @@ class LanSyncServer {
     await _server?.close(force: true);
     _server = null;
     _sessions.clear();
+    _descargas.clear();
   }
 
   /// El admin confirma la revisión: aplica la fusión de forma atómica y deja el
@@ -147,7 +157,8 @@ class LanSyncServer {
 
       final path = req.uri.path;
       // Emparejamiento: sin token (autenticado por PIN).
-      if (req.method == 'POST' && path == SyncProtocol.pairPath) {
+      if (req.method == 'POST' &&
+          (path == SyncProtocol.pairPath || path == SyncProtocol.movilPath)) {
         return await _handlePair(req);
       }
 
@@ -224,37 +235,87 @@ class LanSyncServer {
     final deviceId = body['deviceId'] as String? ?? '';
     if (deviceId.isEmpty) return _json(req, 400, {'error': 'no_device'});
 
-    final desdeCero = body['fullDownload'] == true;
-    if (desdeCero) {
-      final excluidas = await _exclusiones();
-      if (seccionesSync['Datos']!.keys.any(excluidas.contains)) {
-        return _json(req, 409, {
-          'error':
-              'Activa todos los datos del principal antes de borrar y emparejar.'
-        });
-      }
+    final movil = req.uri.path == SyncProtocol.movilPath;
+    if ((movil && body['protocol'] != SyncProtocol.version) ||
+        (!movil && body['fullDownload'] == true)) {
+      return _json(req, 426, {'error': SyncProtocol.actualizar});
     }
-    final token = generatePairToken();
-    await _upsertPeer(
-      deviceId,
-      body['displayName'] as String? ?? 'Dispositivo',
-      token: token,
-      desdeCero: desdeCero,
-      address: '${req.connectionInfo?.remoteAddress.address}',
-    );
-
-    _json(
-      req,
-      200,
-      {
-        ...encodePairResponse(
+    final ahora = DateTime.now();
+    _descargas.removeWhere(
+        (_, d) => ahora.difference(d.fecha) >= const Duration(minutes: 5));
+    if (movil && body['fullDownload'] == true) {
+      final excluidas = (body['excluded'] as List).cast<String>();
+      final contenido = await _isar.txn(() => _datosParaAdoptar(excluidas));
+      if (contenido == null) {
+        return _json(
+            req, 409, {'error': 'Activa todos los datos en ambos móviles.'});
+      }
+      final sesion = const Uuid().v4();
+      _descargas[sesion] = (
+        dispositivo: deviceId,
+        fecha: ahora,
+        huella: huellaJson(contenido),
+        excluidas: excluidas
+      );
+      return _json(req, 200, {
+        'protocol': SyncProtocol.version,
+        'sessionId': sesion,
+        'deviceId': identity.deviceId,
+        'date': ahora.toIso8601String(),
+        ...contenido
+      });
+    }
+    final sesion = movil ? body['sessionId'] as String? : null;
+    final token = await _isar.writeTxn(() async {
+      if (sesion != null) {
+        final descarga = _descargas.remove(sesion);
+        if (descarga == null || descarga.dispositivo != deviceId) return null;
+        final actuales = await _datosParaAdoptar(descarga.excluidas);
+        if (actuales == null || huellaJson(actuales) != descarga.huella) {
+          return null;
+        }
+      }
+      final par = await _upsertPeer(
+          deviceId, body['displayName'] as String? ?? 'Dispositivo',
+          desdeCero: sesion != null,
+          address: '${req.connectionInfo?.remoteAddress.address}');
+      return par.pairToken;
+    });
+    if (token == null) {
+      return _json(req, 409, {
+        'error': 'Descarga caducada o datos cambiados. Vuelve a emparejar.'
+      });
+    }
+    _json(req, 200, {
+      ...encodePairResponse(
           token: token,
           deviceId: identity.deviceId,
-          displayName: identity.displayName,
-        ),
-        if (desdeCero) 'fullDownload': true
+          displayName: identity.displayName),
+      if (movil) 'protocol': SyncProtocol.version,
+      if (sesion != null) 'sessionId': sesion,
+    });
+  }
+
+  Future<Map<String, dynamic>?> _datosParaAdoptar(
+      List<String> excluidas) async {
+    final locales =
+        (await _isar.settings.get(0))?.syncExclusions ?? const <String>[];
+    final seleccion = SeleccionSync({...locales, ...excluidas});
+    if (seccionesSync['Datos']!.keys.any((k) => !seleccion.permite(k))) {
+      return null;
+    }
+    final cambios = await _engine.instantanea(seleccion);
+    return {
+      'excluded': seleccion.excluidas.toList()..sort(),
+      'settings': await _engine.ajustesEnTxn(seleccion),
+      'groups': {
+        for (final grupo in SyncCollection.values)
+          grupo.name: [
+            for (final c in cambios)
+              if (c.collection == grupo) c.toJson()
+          ]
       },
-    );
+    };
   }
 
   Future<List<String>> _exclusiones() async =>
@@ -340,24 +401,22 @@ class LanSyncServer {
   // --- Utilidades ---
 
   Future<SyncPeer> _upsertPeer(String deviceId, String displayName,
-      {String? token, String? address, bool desdeCero = false}) {
-    return _isar.writeTxn(() async {
-      final existing =
-          await _isar.syncPeers.filter().deviceIdEqualTo(deviceId).findFirst();
-      final peer = existing ?? (SyncPeer()..deviceId = deviceId);
-      peer
-        ..displayName = displayName
-        ..remoteIsAdmin = false;
-      if (desdeCero) {
-        peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
-        peer.syncPausedAt = null;
-      }
-      if (token != null) peer.pairToken = token;
-      if (address != null) peer.lastAddress = address;
-      final id = await _isar.syncPeers.put(peer);
-      peer.id = id;
-      return peer;
-    });
+      {String? address, bool desdeCero = false}) async {
+    final existing =
+        await _isar.syncPeers.filter().deviceIdEqualTo(deviceId).findFirst();
+    final peer = existing ?? (SyncPeer()..deviceId = deviceId);
+    peer
+      ..displayName = displayName
+      ..remoteIsAdmin = false;
+    if (desdeCero) {
+      peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
+      peer.syncPausedAt = null;
+    }
+    if (!desdeCero || peer.pairToken.isEmpty) peer.pairToken = generatePairToken();
+    if (address != null) peer.lastAddress = address;
+    final id = await _isar.syncPeers.put(peer);
+    peer.id = id;
+    return peer;
   }
 
   Future<Map<String, dynamic>> _readJson(HttpRequest req) async {

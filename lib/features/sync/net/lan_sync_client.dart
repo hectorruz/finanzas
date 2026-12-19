@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../model/entity_change.dart';
+import '../descarga_inicial.dart';
 import 'sync_protocol.dart';
 
 class PairResult {
@@ -52,32 +53,58 @@ class LanSyncClient {
       };
 
   /// Empareja con el admin usando el PIN. Guarda y devuelve el token.
-  Future<PairResult> pair({
-    required String pin,
-    required String deviceId,
-    required String displayName,
-    bool desdeCero = false,
-  }) async {
-    final res = await _client.post(
-      _uri(SyncProtocol.pairPath),
-      headers: const {'content-type': 'application/json'},
-      body: jsonEncode({
-        ...encodePairRequest(
-            pin: pin, deviceId: deviceId, displayName: displayName),
-        if (desdeCero) 'fullDownload': true
-      }),
-    );
+  Future<Map<String, dynamic>> _emparejar(Map<String, dynamic> cuerpo) async {
+    final res = await _client
+        .post(_uri(SyncProtocol.movilPath),
+            headers: const {'content-type': 'application/json'},
+            body: jsonEncode({'protocol': SyncProtocol.version, ...cuerpo}))
+        .timeout(const Duration(seconds: 60));
+    if (res.statusCode == 404 || res.statusCode == 401 || res.statusCode == 426) {
+      throw StateError(SyncProtocol.actualizar);
+    }
     _ensureOk(res);
-    final m = jsonDecode(res.body) as Map<String, dynamic>;
-    if (desdeCero && m['fullDownload'] != true) {
-      throw StateError('Actualiza el principal antes de borrar y emparejar.');
+    final datos =
+        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    if (datos['protocol'] != SyncProtocol.version) {
+      throw StateError(SyncProtocol.actualizar);
+    }
+    return datos;
+  }
+
+  Future<DescargaInicial> descargar(
+      {required String pin,
+      required String deviceId,
+      required String displayName,
+      required List<String> excluidas}) async {
+    final datos = await _emparejar({
+      ...encodePairRequest(
+          pin: pin, deviceId: deviceId, displayName: displayName),
+      'fullDownload': true,
+      'excluded': excluidas
+    });
+    return DescargaInicial.leer(datos);
+  }
+
+  Future<PairResult> pair(
+      {required String pin,
+      required String deviceId,
+      required String displayName,
+      DescargaInicial? descarga}) async {
+    final m = await _emparejar({
+      ...encodePairRequest(
+          pin: pin, deviceId: deviceId, displayName: displayName),
+      if (descarga != null) 'sessionId': descarga.sesion
+    });
+    if (descarga != null &&
+        (m['sessionId'] != descarga.sesion ||
+            m['deviceId'] != descarga.principal)) {
+      throw StateError('La descarga ha caducado. Vuelve a emparejar.');
     }
     token = m['token'] as String;
     return PairResult(
-      token: token!,
-      deviceId: m['deviceId'] as String,
-      displayName: m['displayName'] as String? ?? 'Dispositivo',
-    );
+        token: token!,
+        deviceId: m['deviceId'] as String,
+        displayName: m['displayName'] as String);
   }
 
   Future<Set<String>> exclusiones() async {

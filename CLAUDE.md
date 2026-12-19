@@ -391,9 +391,11 @@ nuevos; al fusionar, el admin no las conoce → se añadirían en ambos lados
 (duplicados). Por eso el panel del vinculado (`sync_screen.dart`) ofrece, bajo
 los campos IP/puerto/PIN, un check **"Borrar datos de este dispositivo"**: al
 confirmar, ambos móviles verifican que las seis colecciones estén activas.
-El principal valida el PIN y confirma `fullDownload` antes de que
-`BackupService.wipeSyncableData()` limpie las 6 colecciones y `merchantRules`.
-Ambos reinician los cortes del par para recibir también los registros antiguos. Como defensa de raíz,
+El móvil usa `/pair/v2`. El principal comprueba el PIN, prepara una instantánea
+con las seis colecciones por UUID y los ajustes permitidos y mantiene su huella
+durante cinco minutos. Al confirmar comprueba de nuevo los datos y la selección.
+El vinculado valida las relaciones y guarda respaldo, datos y vínculo en una
+transacción. La web sigue usando `/pair`. Como defensa de raíz,
 `SeedService.seedIfEmpty()` **no siembra** si ya existe un `SyncPeer`
 `remoteIsAdmin==true` (este dispositivo es un vinculado que adopta del admin).
 
@@ -957,6 +959,10 @@ Historial: **v1** backfill de `uuid`/`updatedAt` en las colecciones sincronizabl
 ### Recuperación local
 
 `AlmacenLocal` guarda datos privados comprimidos en bloques de Isar. `BackupService.sustituir` compara la instantánea de la vista previa, escribe y relee el respaldo y sustituye los datos en una misma transacción. Si una escritura falla se conservan el estado original y el respaldo previo. La memoria de comercios solo viaja en el respaldo local. Las pantallas usan la misma confirmación, cancelan avisos anteriores y reprograman recurrentes.
+
+### Adopción de datos
+
+La confirmación de `DescargaInicial` caduca si cambia el principal. El vinculado usa `BackupService.adoptar`, conserva los ficheros de imagen y cancela la sustitución si hubo otra escritura durante la vista previa.
 
 ### Tests
 

@@ -1,10 +1,14 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../data/models/sync_peer.dart';
+import '../../data/backup_service.dart';
+import '../../data/models/app_settings.dart';
+import 'descarga_inicial.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../payments/payment_reader_sync.dart';
 import '../security/app_lock_service.dart';
@@ -256,25 +260,51 @@ class LinkedSyncService {
     required String host,
     required int port,
     required String pin,
-    Future<void> Function()? limpiar,
+    Future<bool> Function(InstantaneaLocal, DescargaInicial)? confirmar,
   }) async {
     final identity = await ensureIdentity(_settings);
     final client = LanSyncClient(host: host, port: port);
     try {
-      if (limpiar != null) {
-        final excluidas = (await _settings.getOrCreate()).syncExclusions;
+      final copias = BackupService(_isar);
+      final excluidas = (await _settings.getOrCreate()).syncExclusions;
+      DescargaInicial? descarga;
+      InstantaneaLocal? anterior;
+      if (confirmar != null) {
         if (seccionesSync['Datos']!.keys.any(excluidas.contains)) {
-          throw StateError(
-              'Para borrar y emparejar, activa todos los datos en ambos móviles.');
+          throw StateError('Activa todos los datos en ambos móviles.');
+        }
+        anterior = await copias.capturar();
+        descarga = await client.descargar(
+            pin: pin,
+            deviceId: identity.deviceId,
+            displayName: identity.displayName,
+            excluidas: excluidas);
+        if (!await confirmar(anterior, descarga)) {
+          throw const EmparejamientoCancelado();
         }
       }
       final res = await client.pair(
           pin: pin,
           deviceId: identity.deviceId,
           displayName: identity.displayName,
-          desdeCero: limpiar != null);
-      if (limpiar != null) await limpiar();
-      await _upsertAdminPeer(res, host, port, desdeCero: limpiar != null);
+          descarga: descarga);
+      if (descarga == null) {
+        await _isar.writeTxn(
+            () => _upsertAdminPeer(res, host, port, desdeCero: false));
+      } else {
+        final datos = descarga;
+        final bloqueo = datos.ajustes['appLockEnabled'] == true &&
+            (await _bloqueo?.isDeviceSupported() ?? false);
+        await copias.adoptar(anterior!, () async {
+          final seleccion =
+              (await _isar.settings.get(0))?.syncExclusions ?? const <String>[];
+          if (!listEquals(seleccion, excluidas)) {
+            throw StateError('La selección ha cambiado. Vuelve a emparejar.');
+          }
+          await _engine.adoptarEnTxn(datos.cambios, datos.ajustes, bloqueo);
+          await _upsertAdminPeer(res, host, port, desdeCero: true);
+        });
+      }
       return res.displayName;
     } finally {
       client.close();
@@ -387,23 +417,21 @@ class LinkedSyncService {
 
   Future<void> _upsertAdminPeer(PairResult res, String host, int port,
       {required bool desdeCero}) async {
-    await _isar.writeTxn(() async {
-      final existing = await _isar.syncPeers
-          .filter()
-          .deviceIdEqualTo(res.deviceId)
-          .findFirst();
-      final peer = existing ?? (SyncPeer()..deviceId = res.deviceId);
-      if (desdeCero) {
-        peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
-        peer.syncPausedAt = null;
-      }
-      peer
-        ..displayName = res.displayName
-        ..remoteIsAdmin = true
-        ..pairToken = res.token
-        ..lastAddress = '$host:$port';
-      await _isar.syncPeers.put(peer);
-    });
+    final existing = await _isar.syncPeers
+        .filter()
+        .deviceIdEqualTo(res.deviceId)
+        .findFirst();
+    final peer = existing ?? (SyncPeer()..deviceId = res.deviceId);
+    if (desdeCero) {
+      peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
+      peer.syncPausedAt = null;
+    }
+    peer
+      ..displayName = res.displayName
+      ..remoteIsAdmin = true
+      ..pairToken = res.token
+      ..lastAddress = '$host:$port';
+    await _isar.syncPeers.put(peer);
   }
 }
 
@@ -426,3 +454,7 @@ final savedAdminPeersProvider = StreamProvider<List<SyncPeer>>((ref) {
       .remoteIsAdminEqualTo(true)
       .watch(fireImmediately: true);
 });
+
+class EmparejamientoCancelado implements Exception {
+  const EmparejamientoCancelado();
+}

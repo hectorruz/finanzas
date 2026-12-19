@@ -9,6 +9,10 @@ class SyncProtocol {
 
   /// Emparejamiento: sin token, autenticado por PIN de 6 dígitos.
   static const pairPath = '/pair';
+  static const movilPath = '/pair/v2';
+  static const version = 2;
+  static const actualizar =
+      'Actualiza Finanzas en ambos móviles para sincronizar.';
 
   static const seleccionPath = '/sync/selection';
 
