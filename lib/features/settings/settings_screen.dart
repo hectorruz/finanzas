@@ -9,7 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../core/platform/secure_screen.dart';
 import '../../core/router/app_router.dart';
 import '../../data/backup_service.dart';
-import '../../data/repositories/recurring_repository.dart';
+import 'recuperacion_local.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../shared/widgets/icon_color_picker.dart';
 import '../../shared/widgets/version_update_tile.dart';
@@ -200,8 +200,9 @@ class SettingsScreen extends ConsumerWidget {
           ),
           ListTile(
             leading: const Icon(Icons.cloud_upload_outlined),
-            title: const Text('Copias en la nube'),
-            subtitle: const Text('Nextcloud o Google Drive, automáticas'),
+            title: const Text('Copias de seguridad'),
+            subtitle:
+                const Text('Recuperación local, Nextcloud o Google Drive'),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => context.push(Routes.backup),
           ),
@@ -306,12 +307,7 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   Future<void> _import(BuildContext context, WidgetRef ref) async {
-    final confirmed = await _confirm(
-      context,
-      'Importar datos',
-      'Esto reemplazará todos los datos actuales. ¿Continuar?',
-    );
-    if (!confirmed) return;
+    final servicio = ref.read(backupServiceProvider);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -320,12 +316,10 @@ class SettingsScreen extends ConsumerWidget {
       final path = result?.files.single.path;
       if (path == null) return;
       final content = await File(path).readAsString();
-      await ref.read(backupServiceProvider).importJson(content);
-      await ref.read(recurringRepositoryProvider).materializeDue();
+      final operacion = await servicio.previsualizar(content);
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Datos importados correctamente.')),
-        );
+        await confirmarRestauracion(
+            context, ref, operacion, result!.files.single.name);
       }
     } catch (e) {
       if (context.mounted) {

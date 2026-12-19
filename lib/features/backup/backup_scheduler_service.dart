@@ -181,15 +181,23 @@ class BackupSchedulerService {
     }
   }
 
-  /// Descarga [entry] y **reemplaza** todos los datos por los de esa copia.
-  /// Rematerializa las recurrentes, como hace la importación manual.
   Future<void> restoreFrom(BackupEntry entry) async {
+    final descarga = await prepararDescarga(entry);
+    await BackupService(_isar).restaurar(descarga.copia);
+    await RecurringRepository(_isar).materializeDue();
+  }
+
+  /// La confirmación siempre se refiere a los mismos bytes que se revisaron.
+  Future<({Restauracion copia, String origen})> prepararDescarga(
+      BackupEntry entry) async {
     final s = await _settings.getOrCreate();
     final provider = _providerBuilder(s);
     try {
       final bytes = await provider.download(entry);
-      await BackupService(_isar).importJson(utf8.decode(bytes));
-      await RecurringRepository(_isar).materializeDue();
+      return (
+        copia: await BackupService(_isar).previsualizar(utf8.decode(bytes)),
+        origen: provider.label
+      );
     } finally {
       provider.close();
     }
@@ -222,8 +230,7 @@ class BackupSchedulerService {
     if (id == null || id.isEmpty) return;
     final config = x.configFor(BackupProvider.googleDrive);
     if (config.folderId == id) return;
-    x.backupProviderConfigs =
-        x.withBackupConfig(config.copyWith(folderId: id));
+    x.backupProviderConfigs = x.withBackupConfig(config.copyWith(folderId: id));
   }
 
   bool _backoffElapsed(AppSettings s, DateTime now) {

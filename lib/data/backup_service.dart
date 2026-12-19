@@ -9,6 +9,9 @@ import 'package:uuid/uuid.dart';
 import '../core/db/isar_provider.dart';
 import '../core/sync/syncable.dart';
 import 'validacion_copia.dart';
+import 'almacen_local.dart';
+import 'models/bloque_local.dart';
+import 'models/sync_peer.dart';
 import 'models/account.dart';
 import 'models/app_settings.dart';
 import 'models/category.dart';
@@ -21,7 +24,9 @@ import 'models/transaction.dart';
 
 /// Exporta e importa todos los datos de la app en formato JSON.
 class BackupService {
-  BackupService(this._isar);
+  BackupService(this._isar, {AlmacenLocal? almacen})
+      : _almacen = almacen ?? AlmacenLocal(_isar);
+  final AlmacenLocal _almacen;
   final Isar _isar;
 
   /// v2 añade los campos de sincronización (uuid/updatedAt/deletedAt) y v3 el
@@ -32,10 +37,21 @@ class BackupService {
   /// Serializa toda la base de datos a un JSON legible.
   Future<String> exportJson() => _isar.txn(_exportar);
 
-  Future<String> _exportar() async {
+  Future<String> _exportar({DateTime? instante, bool privada = false}) async {
     final data = <String, dynamic>{
       'version': _version,
-      'exportedAt': DateTime.now().toIso8601String(),
+      'exportedAt': (instante ?? DateTime.now()).toIso8601String(),
+      if (privada)
+        'comercios': [
+          for (final m in await _isar.merchantRules.where().findAll())
+            {
+              'id': m.id,
+              'merchant': m.merchant,
+              'categoryId': m.categoryId,
+              'hits': m.hits,
+              'updatedAt': m.updatedAt.toIso8601String()
+            }
+        ],
       'accounts':
           (await _isar.accounts.where().findAll()).map(_accountToMap).toList(),
       'categories': (await _isar.categories.where().findAll())
@@ -65,8 +81,68 @@ class BackupService {
   }
 
   Future<void> importJson(String jsonStr) async {
-    final copia = preparar(jsonStr);
-    await _isar.writeTxn(() => _aplicar(copia));
+    await restaurar(await previsualizar(jsonStr));
+  }
+
+  Future<Restauracion> previsualizar(String contenido) async =>
+      Restauracion._(await capturar(), preparar(contenido), null);
+
+  Future<InstantaneaLocal> capturar() => _isar.txn(() async {
+        final hora = DateTime.now();
+        final json = await _exportar(instante: hora, privada: true);
+        return InstantaneaLocal._(hora, json, preparar(json));
+      });
+
+  Future<Restauracion?> recuperar() async {
+    final json = await _almacen.leer(AlmacenLocal.respaldo);
+    if (json == null) return null;
+    final comercios = _list(jsonDecode(json)['comercios'])
+        .map((m) => MerchantRule()
+          ..id = m['id'] as int
+          ..merchant = m['merchant'] as String
+          ..categoryId = m['categoryId'] as int
+          ..hits = m['hits'] as int
+          ..updatedAt = fechaCopia(m['updatedAt']))
+        .toList();
+    return Restauracion._(await capturar(), preparar(json), comercios);
+  }
+
+  Future<void> borrarRespaldo() =>
+      _isar.writeTxn(() => _almacen.borrar(AlmacenLocal.respaldo));
+
+  Future<void> restaurar(Restauracion operacion) =>
+      sustituir(operacion.anterior, () async {
+        await _aplicar(operacion.nueva);
+        if (operacion.comercios != null) {
+          await _isar.merchantRules.clear();
+          await _isar.merchantRules.putAll(operacion.comercios!);
+        }
+      });
+
+  /// La misma transacción protege la sustitución, el respaldo y la invalidación
+  /// de respuestas LAN que todavía se refieran a los datos anteriores.
+  Future<void> sustituir(
+      InstantaneaLocal anterior, Future<void> Function() aplicar) {
+    return _isar.writeTxn(() async {
+      if (await _exportar(instante: anterior.fecha, privada: true) !=
+          anterior._json) {
+        throw StateError(
+            'Los datos han cambiado. Revisa la comparación de nuevo.');
+      }
+      await _almacen.guardar(AlmacenLocal.respaldo, anterior._json);
+      if (await _almacen.leer(AlmacenLocal.respaldo) != anterior._json) {
+        throw StateError('No se pudo verificar el respaldo local.');
+      }
+      await _almacen.invalidarSesiones(_uuid.v4());
+      final pares = await _isar.syncPeers.where().findAll();
+      for (final par in pares) {
+        par.watermark = DateTime.fromMillisecondsSinceEpoch(0);
+        par.syncPausedAt = null;
+        par.lastSyncAt = null;
+      }
+      await _isar.syncPeers.putAll(pares);
+      await aplicar();
+    });
   }
 
   CopiaPreparada preparar(String contenido) {
@@ -124,6 +200,9 @@ class BackupService {
       await _isar.receipts.clear();
       await _isar.goals.clear();
       await _isar.settings.clear();
+      await _isar.merchantRules.clear();
+      await _isar.syncPeers.clear();
+      await _isar.bloquesLocales.clear();
     });
   }
 
@@ -460,4 +539,40 @@ class CopiaPreparada {
   final List<Receipt> tickets;
   final List<Goal> objetivos;
   final Registro? ajustes;
+
+  Map<String, int> get recuentos => {
+        'accounts': cuentas.where((e) => e.deletedAt == null).length,
+        'categories': categorias.where((e) => e.deletedAt == null).length,
+        'transactions': movimientos.where((e) => e.deletedAt == null).length,
+        'recurringRules': reglas.where((e) => e.deletedAt == null).length,
+        'receipts': tickets.where((e) => e.deletedAt == null).length,
+        'goals': objetivos.where((e) => e.deletedAt == null).length,
+      };
 }
+
+class InstantaneaLocal {
+  InstantaneaLocal._(this.fecha, this._json, this.datos);
+  final DateTime fecha;
+  final String _json;
+  final CopiaPreparada datos;
+}
+
+class Restauracion {
+  Restauracion._(this.anterior, this.nueva, this.comercios);
+  final InstantaneaLocal anterior;
+  final CopiaPreparada nueva;
+  final List<MerchantRule>? comercios;
+}
+
+final recuperacionProvider = StreamProvider<CopiaPreparada?>((ref) {
+  final db = ref.watch(isarProvider);
+  final servicio = ref.watch(backupServiceProvider);
+  return db.bloquesLocales
+      .filter()
+      .claveEqualTo(AlmacenLocal.respaldo)
+      .watchLazy(fireImmediately: true)
+      .asyncMap((_) async {
+    final json = await AlmacenLocal(db).leer(AlmacenLocal.respaldo);
+    return json == null ? null : servicio.preparar(json);
+  });
+});

@@ -954,6 +954,10 @@ Historial: **v1** backfill de `uuid`/`updatedAt` en las colecciones sincronizabl
 
 `validarCopia` y `BackupService.preparar` comprueban las seis listas, identificadores, referencias obligatorias y tipos antes de escribir en Isar. La exportación usa una única lectura. El JSON v3 admite `accountId` en tickets. Si falta, se consulta el gasto vinculado. La versión de migraciones se conserva localmente.
 
+### Recuperación local
+
+`AlmacenLocal` guarda datos privados comprimidos en bloques de Isar. `BackupService.sustituir` compara la instantánea de la vista previa, escribe y relee el respaldo y sustituye los datos en una misma transacción. Si una escritura falla se conservan el estado original y el respaldo previo. La memoria de comercios solo viaja en el respaldo local. Las pantallas usan la misma confirmación, cancelan avisos anteriores y reprograman recurrentes.
+
 ### Tests
 
 ~40 ficheros en `test/`, casi todos sobre **lógica pura** (money, planificadores,

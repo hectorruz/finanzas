@@ -3,6 +3,7 @@
 ## v1.7.1
 
 - Se rechazan copias incompletas antes de reemplazar datos y se conserva la cuenta del ticket al restaurar.
+- La restauración muestra una comparación y conserva un respaldo local recuperable, independiente de la nube.
 
 ## v1.7.0
 

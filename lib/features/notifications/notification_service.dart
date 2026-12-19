@@ -32,11 +32,11 @@ class RecurringNotificationService {
   /// de sincronización (`SyncReminderService`) usa el mismo plugin/canal
   /// nativo con sus propios ids y no debe perder su programación cada vez que
   /// esto se reprograma.
-  Future<void> rescheduleAll() async {
+  Future<void> rescheduleAll({Iterable<int> anteriores = const []}) async {
     if (!await ensureNotificationsInitialized()) return;
     final allRules = await _isar.recurringRules.where().findAll();
-    for (final r in allRules) {
-      await localNotificationsPlugin.cancel(id: r.id);
+    for (final id in {...anteriores, for (final r in allRules) r.id}) {
+      await localNotificationsPlugin.cancel(id: id);
     }
 
     final rules = await _isar.recurringRules

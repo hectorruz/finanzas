@@ -11,6 +11,7 @@ import '../backup/backup_retention.dart';
 import '../backup/backup_scheduler_service.dart';
 import '../backup/cloud_backup_provider.dart';
 import '../backup/google_drive_auth.dart';
+import 'recuperacion_local.dart';
 
 /// Ajustes de las copias de seguridad en la nube: proveedor, credenciales,
 /// frecuencia, retención, copia manual, estado y restauración.
@@ -24,9 +25,12 @@ class BackupSettingsScreen extends ConsumerWidget {
     final provider = s.backupProviderEnum;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Copias en la nube')),
+      appBar: AppBar(title: const Text('Copias de seguridad')),
       body: ListView(
         children: [
+          const _Header('Recuperación local'),
+          const RecuperacionLocal(),
+          const Divider(),
           SwitchListTile(
             secondary: const Icon(Icons.cloud_sync_outlined),
             title: const Text('Copias automáticas'),
@@ -64,8 +68,8 @@ class BackupSettingsScreen extends ConsumerWidget {
                 ? Icon(Icons.check_circle,
                     color: Theme.of(context).colorScheme.primary)
                 : const Icon(Icons.circle_outlined),
-            onTap: () => repo
-                .update((x) => x.backupProvider = BackupProvider.nextcloud.name),
+            onTap: () => repo.update(
+                (x) => x.backupProvider = BackupProvider.nextcloud.name),
           ),
           ListTile(
             leading: const Icon(Icons.add_to_drive_outlined),
@@ -171,8 +175,7 @@ class BackupSettingsScreen extends ConsumerWidget {
 
   Future<void> _runNow(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
-    messenger.showSnackBar(
-        const SnackBar(content: Text('Subiendo copia…')));
+    messenger.showSnackBar(const SnackBar(content: Text('Subiendo copia…')));
     final result =
         await ref.read(backupSchedulerServiceProvider).runNow(notify: false);
     messenger.hideCurrentSnackBar();
@@ -198,8 +201,8 @@ class BackupSettingsScreen extends ConsumerWidget {
     }
     if (!context.mounted) return;
     if (entries.isEmpty) {
-      messenger.showSnackBar(const SnackBar(
-          content: Text('No hay copias en la nube todavía.')));
+      messenger.showSnackBar(
+          const SnackBar(content: Text('No hay copias en la nube todavía.')));
       return;
     }
 
@@ -228,41 +231,17 @@ class BackupSettingsScreen extends ConsumerWidget {
     );
     if (chosen == null || !context.mounted) return;
 
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('¿Restaurar esta copia?'),
-        content: Text(
-            'Se borrarán todos los datos actuales y se sustituirán por los de '
-            '${_backupDateLabel(chosen)}. Esta acción no se puede deshacer.'),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancelar')),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: Theme.of(ctx).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Restaurar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-
-    messenger.showSnackBar(
-        const SnackBar(content: Text('Restaurando…')));
     try {
-      await service.restoreFrom(chosen);
-      messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(const SnackBar(
-          content: Text('Datos restaurados. Reinicia la app si algo no se '
-              'actualiza.')));
+      final operacion = await service.prepararDescarga(chosen);
+      if (context.mounted) {
+        await confirmarRestauracion(
+            context, ref, operacion.copia, operacion.origen);
+      }
     } catch (e) {
       final msg = e is CloudBackupException ? e.message : e.toString();
       messenger.hideCurrentSnackBar();
-      messenger.showSnackBar(
-          SnackBar(content: Text('No se pudo restaurar: $msg')));
+      messenger
+          .showSnackBar(SnackBar(content: Text('No se pudo restaurar: $msg')));
     }
   }
 
@@ -472,9 +451,8 @@ class _RetentionSelectorState extends ConsumerState<_RetentionSelector> {
           const Text('Copias a conservar'),
           const Spacer(),
           IconButton.outlined(
-            onPressed: widget.current > 1
-                ? () => _save(widget.current - 1)
-                : null,
+            onPressed:
+                widget.current > 1 ? () => _save(widget.current - 1) : null,
             icon: const Icon(Icons.remove),
           ),
           const SizedBox(width: 12),
@@ -504,9 +482,8 @@ class _RetentionSelectorState extends ConsumerState<_RetentionSelector> {
           ),
           const SizedBox(width: 12),
           IconButton.outlined(
-            onPressed: widget.current < 999
-                ? () => _save(widget.current + 1)
-                : null,
+            onPressed:
+                widget.current < 999 ? () => _save(widget.current + 1) : null,
             icon: const Icon(Icons.add),
           ),
         ],
@@ -538,9 +515,8 @@ class _NextcloudSection extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.link),
           title: const Text('Dirección'),
-          subtitle: Text(config.baseUrl.isEmpty
-              ? 'Sin configurar'
-              : config.baseUrl),
+          subtitle:
+              Text(config.baseUrl.isEmpty ? 'Sin configurar' : config.baseUrl),
           trailing: const Icon(Icons.edit_outlined),
           onTap: () async {
             final v = await _editText(context,
@@ -562,8 +538,7 @@ class _NextcloudSection extends ConsumerWidget {
         ListTile(
           leading: const Icon(Icons.person_outline),
           title: const Text('Usuario'),
-          subtitle:
-              Text(config.user.isEmpty ? 'Sin configurar' : config.user),
+          subtitle: Text(config.user.isEmpty ? 'Sin configurar' : config.user),
           trailing: const Icon(Icons.edit_outlined),
           onTap: () async {
             final v = await _editText(context,
@@ -675,8 +650,8 @@ class _DriveSectionState extends ConsumerState<_DriveSection> {
                             final msg = e is CloudBackupException
                                 ? e.message
                                 : e.toString();
-                            messenger.showSnackBar(
-                                SnackBar(content: Text(msg)));
+                            messenger
+                                .showSnackBar(SnackBar(content: Text(msg)));
                           } finally {
                             if (mounted) setState(() => _busy = false);
                           }
@@ -693,8 +668,8 @@ class _DriveSectionState extends ConsumerState<_DriveSection> {
                       : () async {
                           await GoogleDriveAuth.instance.disconnect();
                           await repo.update((x) => x.backupProviderConfigs =
-                              x.withBackupConfig(config.copyWith(
-                                  account: '', folderId: '')));
+                              x.withBackupConfig(
+                                  config.copyWith(account: '', folderId: '')));
                         },
                   child: const Text('Desconectar'),
                 ),
@@ -745,8 +720,8 @@ class _StatusTile extends StatelessWidget {
     final age = DateTime.now().difference(last);
     // Umbral de "vieja": el doble de un periodo. Es la única señal visible de la
     // pega del disparo oportunista (si no abres la app, no hay copia).
-    final period = retentionHorizon(
-        settings.backupFrequencyEnum, settings.backupEvery, 1);
+    final period =
+        retentionHorizon(settings.backupFrequencyEnum, settings.backupEvery, 1);
     final stale = age > period * 2;
     final failing = settings.backupConsecutiveFailures > 0;
     final color = (stale || failing) ? scheme.error : null;
@@ -758,8 +733,7 @@ class _StatusTile extends StatelessWidget {
             : (stale ? Icons.warning_amber : Icons.cloud_done_outlined),
         color: color,
       ),
-      title: Text('Última copia: ${_ago(age)}',
-          style: TextStyle(color: color)),
+      title: Text('Última copia: ${_ago(age)}', style: TextStyle(color: color)),
       subtitle: Text(
         settings.backupLastResult.isEmpty
             ? DateFormat('d MMM y, HH:mm', 'es').format(last)
@@ -786,8 +760,10 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
         child: Text(text,
-            style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                color: Theme.of(context).colorScheme.primary)),
+            style: Theme.of(context)
+                .textTheme
+                .labelLarge
+                ?.copyWith(color: Theme.of(context).colorScheme.primary)),
       );
 }
 
@@ -811,8 +787,7 @@ Future<String?> _editText(
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancelar')),
+            onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
         FilledButton(
             onPressed: () => Navigator.pop(ctx, controller.text),
             child: const Text('Guardar')),

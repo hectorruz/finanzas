@@ -4,6 +4,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../../data/models/account.dart';
 import '../../data/models/app_settings.dart';
+import '../../data/models/bloque_local.dart';
 import '../../data/models/category.dart';
 import '../../data/models/goal.dart';
 import '../../data/models/merchant_rule.dart';
@@ -24,6 +25,7 @@ const List<CollectionSchema<dynamic>> kIsarSchemas = [
   AppSettingsSchema,
   SyncPeerSchema,
   MerchantRuleSchema,
+  BloqueLocalSchema,
 ];
 
 /// Abre (o crea) la instancia de Isar en el directorio de documentos de la app.
