@@ -207,6 +207,10 @@ android/
 
 ---
 
+### Validación de copias
+
+Las copias de las versiones 1 a 3 se comprueban antes de importar. Una copia dañada o incompleta deja los datos actuales intactos.
+
 ## 📚 Más documentación
 
 - **[CLAUDE.md](CLAUDE.md)** — guía técnica larga: decisiones de diseño, detalles de cada

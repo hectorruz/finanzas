@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../core/db/isar_provider.dart';
 import '../core/sync/syncable.dart';
+import 'validacion_copia.dart';
 import 'models/account.dart';
 import 'models/app_settings.dart';
 import 'models/category.dart';
@@ -29,7 +30,9 @@ class BackupService {
   static const int _version = 3;
 
   /// Serializa toda la base de datos a un JSON legible.
-  Future<String> exportJson() async {
+  Future<String> exportJson() => _isar.txn(_exportar);
+
+  Future<String> _exportar() async {
     final data = <String, dynamic>{
       'version': _version,
       'exportedAt': DateTime.now().toIso8601String(),
@@ -61,39 +64,54 @@ class BackupService {
     return file;
   }
 
-  /// Reemplaza todos los datos por los del JSON indicado.
   Future<void> importJson(String jsonStr) async {
-    final data = jsonDecode(jsonStr) as Map<String, dynamic>;
+    final copia = preparar(jsonStr);
+    await _isar.writeTxn(() => _aplicar(copia));
+  }
 
-    await _isar.writeTxn(() async {
-      await _isar.accounts.clear();
-      await _isar.categories.clear();
-      await _isar.transactions.clear();
-      await _isar.recurringRules.clear();
-      await _isar.receipts.clear();
-      await _isar.goals.clear();
+  CopiaPreparada preparar(String contenido) {
+    final data = validarCopia(contenido);
+    try {
+      final ajustes = data['settings'] as Registro?;
+      if (ajustes != null) _applySettingsFromMap(AppSettings(), ajustes);
+      return CopiaPreparada._(
+        data['exportedAt'] == null ? null : fechaCopia(data['exportedAt']),
+        _list(data['accounts']).map(_accountFromMap).toList(),
+        _list(data['categories']).map(_categoryFromMap).toList(),
+        _list(data['transactions']).map(_transactionFromMap).toList(),
+        _list(data['recurringRules']).map(_recurringFromMap).toList(),
+        _list(data['receipts']).map(_receiptFromMap).toList(),
+        _list(data['goals']).map(_goalFromMap).toList(),
+        ajustes,
+      );
+    } on TypeError {
+      throw const FormatException(
+          'Copia no válida. Hay campos de tipo incorrecto.');
+    }
+  }
 
-      await _isar.accounts
-          .putAll(_list(data['accounts']).map(_accountFromMap).toList());
-      await _isar.categories
-          .putAll(_list(data['categories']).map(_categoryFromMap).toList());
-      await _isar.transactions.putAll(
-          _list(data['transactions']).map(_transactionFromMap).toList());
-      await _isar.recurringRules.putAll(
-          _list(data['recurringRules']).map(_recurringFromMap).toList());
-      await _isar.receipts
-          .putAll(_list(data['receipts']).map(_receiptFromMap).toList());
-      await _isar.goals.putAll(_list(data['goals']).map(_goalFromMap).toList());
+  Future<void> _aplicar(CopiaPreparada copia) async {
+    await _vaciarDatos();
+    await _isar.accounts.putAll(copia.cuentas);
+    await _isar.categories.putAll(copia.categorias);
+    await _isar.transactions.putAll(copia.movimientos);
+    await _isar.recurringRules.putAll(copia.reglas);
+    await _isar.receipts.putAll(copia.tickets);
+    await _isar.goals.putAll(copia.objetivos);
+    if (copia.ajustes != null) {
+      final current = await _isar.settings.get(0) ?? AppSettings();
+      _applySettingsFromMap(current, copia.ajustes!);
+      await _isar.settings.put(current..id = 0);
+    }
+  }
 
-      if (data['settings'] != null) {
-        // Muta la fila existente para preservar los ajustes locales que no
-        // viajan en el backup (ver `_applySettingsFromMap`).
-        final current = await _isar.settings.get(0) ?? AppSettings();
-        _applySettingsFromMap(
-            current, data['settings'] as Map<String, dynamic>);
-        await _isar.settings.put(current..id = 0);
-      }
-    });
+  Future<void> _vaciarDatos() async {
+    await _isar.accounts.clear();
+    await _isar.categories.clear();
+    await _isar.transactions.clear();
+    await _isar.recurringRules.clear();
+    await _isar.receipts.clear();
+    await _isar.goals.clear();
   }
 
   /// Borra todos los datos de la app.
@@ -129,7 +147,7 @@ class BackupService {
   // --- Mapeos (toMap / fromMap) ---
 
   List<Map<String, dynamic>> _list(dynamic raw) =>
-      (raw as List<dynamic>? ?? const []).cast<Map<String, dynamic>>();
+      (raw as List).cast<Registro>();
 
   static const Uuid _uuid = Uuid();
 
@@ -324,6 +342,7 @@ class BackupService {
         'date': r.date.toIso8601String(),
         'rawText': r.rawText,
         'categoryId': r.categoryId,
+        'accountId': r.accountId,
         'transactionId': r.transactionId,
       };
 
@@ -336,6 +355,7 @@ class BackupService {
         ..date = DateTime.parse(m['date'] as String)
         ..rawText = m['rawText'] as String? ?? ''
         ..categoryId = m['categoryId'] as int?
+        ..accountId = m['accountId'] as int?
         ..transactionId = m['transactionId'] as int?,
       m);
 
@@ -406,19 +426,21 @@ class BackupService {
       ..amoled = m['amoled'] as bool? ?? true
       ..seedColorValue = m['seedColorValue'] as int? ?? 0xFF2196F3
       ..enabledModules =
-          (m['enabledModules'] as List<dynamic>? ?? []).cast<String>()
+          (m['enabledModules'] as List<dynamic>? ?? []).cast<String>().toList()
       ..dashboardCards =
-          (m['dashboardCards'] as List<dynamic>? ?? []).cast<String>()
+          (m['dashboardCards'] as List<dynamic>? ?? []).cast<String>().toList()
       ..totalBalanceAccountIds =
-          (m['totalBalanceAccountIds'] as List<dynamic>? ?? []).cast<int>()
+          (m['totalBalanceAccountIds'] as List<dynamic>? ?? [])
+              .cast<int>()
+              .toList()
       ..accountsCardIds =
-          (m['accountsCardIds'] as List<dynamic>? ?? []).cast<int>()
-      ..balanceSubtotals =
-          (m['balanceSubtotals'] as List<dynamic>? ?? []).cast<String>()
+          (m['accountsCardIds'] as List<dynamic>? ?? []).cast<int>().toList()
+      ..balanceSubtotals = (m['balanceSubtotals'] as List<dynamic>? ?? [])
+          .cast<String>()
+          .toList()
       ..alwaysShowNavLabels = m['alwaysShowNavLabels'] as bool? ?? false
-      ..hideAmounts = m['hideAmounts'] as bool? ?? false
-      ..dataVersion = m['dataVersion'] as int? ?? 0;
-    final nav = (m['navSections'] as List<dynamic>?)?.cast<String>();
+      ..hideAmounts = m['hideAmounts'] as bool? ?? false;
+    final nav = (m['navSections'] as List<dynamic>?)?.cast<String>().toList();
     if (nav != null && nav.isNotEmpty) s.navSections = nav;
   }
 }
@@ -426,3 +448,16 @@ class BackupService {
 final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(ref.watch(isarProvider)),
 );
+
+class CopiaPreparada {
+  CopiaPreparada._(this.fecha, this.cuentas, this.categorias, this.movimientos,
+      this.reglas, this.tickets, this.objetivos, this.ajustes);
+  final DateTime? fecha;
+  final List<Account> cuentas;
+  final List<Category> categorias;
+  final List<TransactionModel> movimientos;
+  final List<RecurringRule> reglas;
+  final List<Receipt> tickets;
+  final List<Goal> objetivos;
+  final Registro? ajustes;
+}

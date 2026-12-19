@@ -1,5 +1,9 @@
 # Registro de cambios
 
+## v1.7.1
+
+- Se rechazan copias incompletas antes de reemplazar datos y se conserva la cuenta del ticket al restaurar.
+
 ## v1.7.0
 
 - Los objetivos pueden tener una cuenta independiente cuyo saldo marca el progreso. Las transferencias recurrentes ajustan la última cuota y se pausan al completar el objetivo.

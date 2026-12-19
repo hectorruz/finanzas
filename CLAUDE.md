@@ -950,6 +950,10 @@ Cada vez que añadas un campo así:
 Historial: **v1** backfill de `uuid`/`updatedAt` en las colecciones sincronizables;
 **v2** saneo de los `int` de las copias en la nube.
 
+### Validación de copias
+
+`validarCopia` y `BackupService.preparar` comprueban las seis listas, identificadores, referencias obligatorias y tipos antes de escribir en Isar. La exportación usa una única lectura. El JSON v3 admite `accountId` en tickets. Si falta, se consulta el gasto vinculado. La versión de migraciones se conserva localmente.
+
 ### Tests
 
 ~40 ficheros en `test/`, casi todos sobre **lógica pura** (money, planificadores,

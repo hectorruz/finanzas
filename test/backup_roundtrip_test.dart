@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:finanzas/data/backup_service.dart';
 import 'package:finanzas/data/models/account.dart';
 import 'package:finanzas/data/models/transaction.dart';
+import 'package:finanzas/data/models/receipt.dart';
+import 'package:finanzas/data/repositories/receipt_repository.dart';
 import 'package:finanzas/data/repositories/account_repository.dart';
 import 'package:finanzas/data/repositories/settings_repository.dart';
 import 'package:finanzas/data/repositories/transaction_repository.dart';
@@ -70,6 +72,7 @@ void main() {
     // credenciales de las copias en la nube. Nada de esto se exporta.
     final settings = SettingsRepository(isar);
     await settings.update((s) {
+      s.dataVersion = 42;
       s.syncDeviceId = 'device-abc-123';
       s.syncFixedPin = '123456';
       s.paymentReaderEnabled = true;
@@ -86,6 +89,10 @@ void main() {
     // de los campos locales.
     final foreign = jsonEncode({
       'version': 2,
+      'recurringRules': [],
+      'receipts': [],
+      'goals': [],
+      'categories': [],
       'accounts': <dynamic>[],
       'transactions': <dynamic>[],
       'settings': {'hideAmounts': false, 'themeMode': 'dark'},
@@ -94,6 +101,7 @@ void main() {
 
     final s = await settings.getOrCreate();
     // Los locales sobreviven.
+    expect(s.dataVersion, 42);
     expect(s.syncDeviceId, 'device-abc-123');
     expect(s.syncFixedPin, '123456');
     expect(s.paymentReaderEnabled, isTrue);
@@ -109,6 +117,10 @@ void main() {
   test('un backup v1 sin uuid se importa generando uuids', () async {
     final legacy = jsonEncode({
       'version': 1,
+      'recurringRules': [],
+      'receipts': [],
+      'goals': [],
+      'categories': [],
       'accounts': [
         {'id': 1, 'name': 'Banco', 'type': 'bank'}
       ],
@@ -133,5 +145,65 @@ void main() {
     expect(a.uuid, isNotEmpty);
     expect(a.chargeExpensesNextBusinessDay, isFalse);
     expect(t.chargeDate, isNull);
+  });
+
+  test('rechaza copias incompletas sin modificar la base', () async {
+    final id = await AccountRepository(isar).save(Account()..name = 'Banco');
+    await TransactionRepository(isar).save(TransactionModel()
+      ..amountCents = 500
+      ..accountId = id);
+    Map<String, dynamic> original = jsonDecode(await backup.exportJson());
+    for (final dato in [
+      '{',
+      '{}',
+      jsonEncode({...original, 'version': 4}),
+      jsonEncode({...original}..remove('goals')),
+      jsonEncode({...original, 'accounts': []}),
+      jsonEncode({
+        ...original,
+        'accounts': [...original['accounts'], ...original['accounts']]
+      }),
+      jsonEncode({
+        ...original,
+        'accounts': [
+          ...original['accounts'],
+          {...original['accounts'][0], 'id': 22}
+        ]
+      }),
+      jsonEncode({
+        ...original,
+        'transactions': [
+          {...original['transactions'][0], 'amountCents': 4.5}
+        ]
+      }),
+      jsonEncode({
+        ...original,
+        'transactions': [
+          {...original['transactions'][0], 'date': '2026-02-31'}
+        ]
+      }),
+    ]) {
+      await expectLater(backup.importJson(dato), throwsFormatException);
+      expect(jsonDecode(await backup.exportJson())..remove('exportedAt'),
+          equals({...original}..remove('exportedAt')));
+    }
+  });
+  test(
+      'mantiene la cuenta del ticket y la recupera del gasto en copias anteriores',
+      () async {
+    final a = await AccountRepository(isar).save(Account()..name = 'Banco');
+    final t = await TransactionRepository(isar).save(TransactionModel()
+      ..amountCents = 1200
+      ..accountId = a);
+    final r = await ReceiptRepository(isar).save(Receipt()
+      ..accountId = a
+      ..transactionId = t);
+    final datos = jsonDecode(await backup.exportJson());
+    expect(datos['receipts'][0]['accountId'], a);
+    await backup.importJson(jsonEncode(datos));
+    expect((await isar.receipts.get(r))!.accountId, a);
+    datos['receipts'][0].remove('accountId');
+    await backup.importJson(jsonEncode(datos));
+    expect((await isar.receipts.get(r))!.accountId, a);
   });
 }
