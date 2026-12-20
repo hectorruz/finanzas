@@ -122,11 +122,16 @@ class BackupSettingsScreen extends ConsumerWidget {
           const _Header('Retención'),
           ListTile(
             leading: const Icon(Icons.history),
-            title: Text('Conservar las últimas ${_clampKeep(s.backupKeepLast)} '
-                'copias'),
+            title: Text(s.backupKeepLast == 0
+                ? 'Conservar todas las copias'
+                : 'Conservar las últimas ${_clampKeep(s.backupKeepLast)} '
+                    'copias'),
             subtitle: Text(retentionHorizonLabel(s.backupFrequencyEnum,
                 s.backupEvery, _clampKeep(s.backupKeepLast))),
           ),
+          const Padding(
+              padding: EdgeInsets.symmetric(horizontal: 16),
+              child: Text('Elige 0 para conservar todas las copias.')),
           _RetentionSelector(current: _clampKeep(s.backupKeepLast)),
           const Divider(),
 
@@ -180,9 +185,8 @@ class BackupSettingsScreen extends ConsumerWidget {
         await ref.read(backupSchedulerServiceProvider).runNow(notify: false);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(SnackBar(
-      content: Text(result.ok
-          ? 'Copia subida correctamente.'
-          : 'No se pudo copiar: ${result.message}'),
+      content: Text(
+          result.ok ? result.message : 'No se pudo copiar: ${result.message}'),
     ));
   }
 
@@ -390,11 +394,11 @@ String _sizeLabel(int? bytes) {
   return '${(bytes / 1024 / 1024).toStringAsFixed(1)} MB';
 }
 
-/// Fuerza el número de copias a conservar a un rango sano [1, 999]. Defensa en
+/// Fuerza el número de copias a conservar a un rango de 0 a 999. Defensa en
 /// profundidad frente al centinela de Isar (Int.MIN) en registros migrados desde
 /// una versión previa: aunque la migración lo saneó ya, la UI nunca debe mostrar
 /// ni guardar un valor absurdo.
-int _clampKeep(int v) => v < 1 ? 1 : (v > 999 ? 999 : v);
+int _clampKeep(int v) => v < 0 ? 10 : (v > 999 ? 999 : v);
 
 // --- Selector de retención (botones + campo escribible) ---
 
@@ -452,7 +456,7 @@ class _RetentionSelectorState extends ConsumerState<_RetentionSelector> {
           const Spacer(),
           IconButton.outlined(
             onPressed:
-                widget.current > 1 ? () => _save(widget.current - 1) : null,
+                widget.current > 0 ? () => _save(widget.current - 1) : null,
             icon: const Icon(Icons.remove),
           ),
           const SizedBox(width: 12),

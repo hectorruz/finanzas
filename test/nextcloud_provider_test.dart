@@ -54,6 +54,12 @@ class _FakeWebDav {
         }
         break;
       case 'PUT':
+        if (req.headers.value('if-none-match') == '*' &&
+            files.containsKey(path)) {
+          await _readBody(req);
+          res.statusCode = 412;
+          break;
+        }
         files[path] = await _readBody(req);
         res.statusCode = 201;
         break;
@@ -157,6 +163,16 @@ void main() {
   });
 
   group('parsePropfind (puro)', () {
+    test('solo considera hijos directos de la carpeta configurada', () {
+      const archivo = 'finanzas_backup_2026-01-01T00-00-00Z.json';
+      final xml = ['otra', 'Finanzas/otra', 'Finanzas']
+          .map((ruta) =>
+              '<d:response><d:href>/dav/$ruta/$archivo</d:href></d:response>')
+          .join();
+      expect(parsePropfind(xml, '/dav/Finanzas').single.id,
+          '/dav/Finanzas/$archivo');
+    });
+
     test('ignora la carpeta y las subcarpetas, extrae tamaño y fecha', () {
       const xml = '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:">'
           '<d:response><d:href>/dav/Finanzas/</d:href>'
@@ -184,6 +200,18 @@ void main() {
       expect(s.lastAuthHeader, _FakeWebDav._expectedAuth);
     });
 
+    test('verifica por ruta y no pisa una copia del mismo segundo', () async {
+      final s = await startServer();
+      final p = providerFor(s);
+      addTearDown(p.close);
+      const nombre = 'finanzas_backup_2026-07-17T03-00-00Z.json';
+      final subida = await p.upload(nombre, [1, 2, 3]);
+      await expectLater(
+          p.upload(nombre, [4, 5, 6]), throwsA(isA<CloudBackupException>()));
+      expect(await p.download(subida), [1, 2, 3]);
+      expect((await p.list()).single.id, subida.id);
+    });
+
     test('upload deja el fichero en la carpeta', () async {
       final s = await startServer();
       final p = providerFor(s);
@@ -205,22 +233,22 @@ void main() {
     test('list sube, lista y descarga el ciclo completo', () async {
       final s = await startServer();
       final p = providerFor(s);
-      await p.upload('finanzas_backup_2026-07-16T03-00-00Z.json',
-          utf8.encode('{"a":1}'));
-      await p.upload('finanzas_backup_2026-07-17T03-00-00Z.json',
-          utf8.encode('{"b":2}'));
+      await p.upload(
+          'finanzas_backup_2026-07-16T03-00-00Z.json', utf8.encode('{"a":1}'));
+      await p.upload(
+          'finanzas_backup_2026-07-17T03-00-00Z.json', utf8.encode('{"b":2}'));
       final entries = await p.list();
       expect(entries.length, 2);
-      final bytes = await p.download(
-          entries.firstWhere((e) => e.name.contains('07-16')));
+      final bytes =
+          await p.download(entries.firstWhere((e) => e.name.contains('07-16')));
       expect(utf8.decode(bytes), '{"a":1}');
     });
 
     test('delete quita la copia', () async {
       final s = await startServer();
       final p = providerFor(s);
-      await p.upload('finanzas_backup_2026-07-17T03-00-00Z.json',
-          utf8.encode('{}'));
+      await p.upload(
+          'finanzas_backup_2026-07-17T03-00-00Z.json', utf8.encode('{}'));
       final entries = await p.list();
       await p.delete(entries.single);
       expect(await p.list(), isEmpty);

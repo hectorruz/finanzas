@@ -52,7 +52,7 @@ class GoogleDriveBackupProvider implements CloudBackupProvider {
   }
 
   @override
-  Future<void> upload(String filename, List<int> bytes) async {
+  Future<BackupEntry> upload(String filename, List<int> bytes) async {
     final headers = await _headers();
     final folderId = await _resolveFolder();
     // Subida multipart: metadatos JSON + contenido, en un solo POST.
@@ -85,38 +85,61 @@ class GoogleDriveBackupProvider implements CloudBackupProvider {
     if (res.statusCode != 200) {
       throw _error('No se pudo subir la copia', res);
     }
+    final subida =
+        jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+    final id = subida['id'];
+    if (id is! String || id.isEmpty || subida['name'] != filename) {
+      throw CloudBackupException('Drive no identificó la nueva copia.');
+    }
+    return BackupEntry(id: id, name: filename);
   }
 
   @override
   Future<List<BackupEntry>> list() async {
     final headers = await _headers();
     final folderId = await _resolveFolder();
-    final res = await _client.get(
-      _apiBase.replace(
-        pathSegments: [..._apiBase.pathSegments, 'files'],
-        queryParameters: {
-          'q': "'$folderId' in parents and trashed = false",
-          'fields': 'files(id,name,modifiedTime,size)',
-          'spaces': 'drive',
-          'pageSize': '1000',
-        },
-      ),
-      headers: headers,
-    );
-    if (res.statusCode != 200) {
-      throw _error('No se pudieron listar las copias', res);
-    }
-    final data = jsonDecode(res.body) as Map<String, dynamic>;
-    final files = (data['files'] as List<dynamic>? ?? const []);
-    return files.map((f) {
-      final m = f as Map<String, dynamic>;
-      return BackupEntry(
-        id: m['id'] as String,
-        name: m['name'] as String? ?? '',
-        modifiedAt: DateTime.tryParse(m['modifiedTime'] as String? ?? ''),
-        sizeBytes: int.tryParse(m['size'] as String? ?? ''),
+    final entradas = <BackupEntry>[];
+    final paginas = <String>{};
+    String? pagina;
+    do {
+      final res = await _client.get(
+        _apiBase.replace(
+          pathSegments: [..._apiBase.pathSegments, 'files'],
+          queryParameters: {
+            'q': "'$folderId' in parents and trashed = false",
+            'fields':
+                'nextPageToken,incompleteSearch,files(id,name,mimeType,modifiedTime,size)',
+            'spaces': 'drive',
+            'pageSize': '1000',
+            if (pagina != null) 'pageToken': pagina,
+          },
+        ),
+        headers: headers,
       );
-    }).toList();
+      if (res.statusCode != 200) {
+        throw _error('No se pudieron listar las copias', res);
+      }
+      final data =
+          jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+      pagina = data['nextPageToken'] as String?;
+      if (data['incompleteSearch'] == true ||
+          (pagina != null && !paginas.add(pagina))) {
+        throw CloudBackupException('Drive devolvió un listado incompleto.');
+      }
+      for (final m in (data['files'] as List).cast<Map<String, dynamic>>()) {
+        // Una carpeta o un documento de Drive puede tener extensión .json.
+        if (m['mimeType'] != null && m['mimeType'] != 'application/json') {
+          continue;
+        }
+        entradas.add(BackupEntry(
+          id: m['id'] as String,
+          name: m['name'] as String? ?? '',
+          modifiedAt: DateTime.tryParse(m['modifiedTime'] as String? ?? ''),
+          sizeBytes: int.tryParse(m['size'] as String? ?? ''),
+        ));
+      }
+    } while (pagina != null);
+    return entradas;
   }
 
   @override
@@ -139,10 +162,13 @@ class GoogleDriveBackupProvider implements CloudBackupProvider {
   Future<void> delete(BackupEntry entry) async {
     final headers = await _headers();
     final res = await _client.delete(
-      _apiBase.replace(pathSegments: [..._apiBase.pathSegments, 'files', entry.id]),
+      _apiBase
+          .replace(pathSegments: [..._apiBase.pathSegments, 'files', entry.id]),
       headers: headers,
     );
-    if (res.statusCode != 204 && res.statusCode != 200 && res.statusCode != 404) {
+    if (res.statusCode != 204 &&
+        res.statusCode != 200 &&
+        res.statusCode != 404) {
       throw _error('No se pudo borrar la copia ${entry.name}', res);
     }
   }

@@ -211,6 +211,12 @@ android/
 
 Las copias de las versiones 1 a 3 se comprueban antes de importar. Una copia dañada o incompleta deja los datos actuales intactos.
 
+### Historial de Drive y Nextcloud
+
+En Ajustes → Copias de seguridad puedes elegir cuántas copias conservar. El valor **0** conserva todas. Cada subida se descarga una vez para comprobar que coincide con los datos exportados. Ten en cuenta este consumo adicional de red si desactivas la opción de usar solo Wi-Fi.
+
+La limpieza automática respeta las exportaciones manuales y los archivos con fechas posteriores a la copia recién creada. Si no se puede verificar la subida o hay dudas sobre el listado, se conserva el historial y se indica el motivo en Ajustes.
+
 ### Recuperación local
 
 Al restaurar desde un archivo, Drive o Nextcloud, compara los recuentos antes de confirmar. En Ajustes → Copias de seguridad → Recuperación local puedes tocar el último respaldo para restaurarlo o eliminarlo con la papelera. Solo se conserva uno. Las fotos permanecen en su ubicación original.

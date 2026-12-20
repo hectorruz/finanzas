@@ -20,32 +20,51 @@ class _MemoryProvider implements CloudBackupProvider {
   bool failRotation;
   final Map<String, List<int>> store = {};
   int uploads = 0;
+  bool corrupta = false;
+  bool ocultar = false;
+  bool duplicarId = false;
+  bool impedirBorrado = false;
+  int descargas = 0;
+  int listados = 0;
 
   @override
   String get label => 'Memoria';
 
   @override
-  Future<void> upload(String filename, List<int> bytes) async {
+  Future<BackupEntry> upload(String filename, List<int> bytes) async {
     uploads++;
     if (failUpload) {
       throw CloudBackupException('sin conexión de mentira');
     }
     store[filename] = bytes;
+    return BackupEntry(id: filename, name: filename);
   }
 
   @override
   Future<List<BackupEntry>> list() async {
+    listados++;
     if (failRotation) {
       throw CloudBackupException('no se pudo listar');
     }
-    return store.keys.map((k) => BackupEntry(id: k, name: k)).toList();
+    return [
+      for (final k in store.keys)
+        if (!ocultar || k != store.keys.last) BackupEntry(id: k, name: k),
+      if (duplicarId)
+        BackupEntry(
+            id: store.keys.last,
+            name: 'finanzas_backup_2000-01-01T00-00-00Z.json'),
+    ];
   }
 
   @override
-  Future<List<int>> download(BackupEntry entry) async => store[entry.id]!;
+  Future<List<int>> download(BackupEntry entry) async {
+    descargas++;
+    return corrupta ? [1, 2, 3] : store[entry.id]!;
+  }
 
   @override
   Future<void> delete(BackupEntry entry) async {
+    if (impedirBorrado) throw StateError('Borrado denegado');
     store.remove(entry.id);
   }
 
@@ -155,7 +174,8 @@ void main() {
       final s = await settings.getOrCreate();
       expect(s.backupLastResult, startsWith('Error'));
       expect(s.backupConsecutiveFailures, 1);
-      expect(s.backupLastRunAt, lastRun, reason: 'no se dio por hecha la copia');
+      expect(s.backupLastRunAt, lastRun,
+          reason: 'no se dio por hecha la copia');
       expect(s.backupLastAttemptAt, isNotNull);
     });
 
@@ -190,6 +210,71 @@ void main() {
   });
 
   group('rotación', () {
+    const anterior = 'finanzas_backup_2026-01-01T03-00-00Z.json';
+    const manual = 'finanzas_backup_2026-01-01T03-00-00.123.json';
+    final ahora = DateTime.utc(2026, 7, 17, 10);
+    final nueva = backupFilename(ahora);
+
+    test(
+        'relee la subida y protege la actual ante una fecha futura y archivos manuales',
+        () async {
+      await enable(keepLast: 1);
+      final p = _MemoryProvider();
+      p.store.addAll({
+        anterior: [],
+        manual: [],
+        'finanzas_backup_manual.json': [],
+        'finanzas_backup_2080-01-01T03-00-00Z.json': []
+      });
+      final r = await serviceWith(p, now: ahora).runNow();
+      expect(r.ok, isTrue);
+      expect(p.descargas, 1);
+      expect(p.store.keys,
+          containsAll([manual, nueva, 'finanzas_backup_manual.json']));
+      expect(p.store.keys, isNot(contains(anterior)));
+    });
+
+    test(
+        'si el servidor devuelve otros bytes no se rota ni se marca como verificada',
+        () async {
+      await enable(keepLast: 1);
+      final p = _MemoryProvider()..corrupta = true;
+      p.store[anterior] = [];
+      final r = await serviceWith(p, now: ahora).runNow();
+      expect(r.ok, isFalse);
+      expect(p.store.keys, contains(anterior));
+      expect((await settings.getOrCreate()).backupLastRunAt, isNull);
+      expect(p.listados, 0);
+    });
+
+    for (final motivo in ['ausente', 'duplicada', 'error de borrado']) {
+      test('la copia verificada sigue disponible con aviso ante $motivo',
+          () async {
+        await enable(keepLast: 1);
+        final p = _MemoryProvider()
+          ..ocultar = motivo == 'ausente'
+          ..duplicarId = motivo == 'duplicada'
+          ..impedirBorrado = motivo == 'error de borrado';
+        p.store[anterior] = [];
+        final r = await serviceWith(p, now: ahora).runNow();
+        expect(r.ok, isTrue);
+        expect(r.message, contains('aviso'));
+        expect((await settings.getOrCreate()).backupLastResult, r.message);
+        expect(p.store.keys, containsAll([anterior, nueva]));
+      });
+    }
+
+    test('sin límite verifica y evita incluso listar para borrar', () async {
+      await enable(keepLast: 0);
+      final p = _MemoryProvider();
+      p.store[anterior] = [];
+      final r = await serviceWith(p, now: ahora).runNow();
+      expect(r.ok, isTrue);
+      expect(p.descargas, 1);
+      expect(p.listados, 0);
+      expect(p.store.keys, containsAll([anterior, nueva]));
+    });
+
     test('borra las copias que sobran', () async {
       await enable(keepLast: 2, lastRun: DateTime(2026, 7, 16, 3));
       final p = _MemoryProvider();
@@ -198,13 +283,14 @@ void main() {
       p.store['finanzas_backup_2026-07-15T03-00-00Z.json'] = utf8.encode('{}');
       await serviceWith(p).runIfDue();
       // Tras subir la de hoy hay 3; se conservan 2.
-      final ours =
-          p.store.keys.where(isBackupFilename).toList();
+      final ours = p.store.keys.where(isBackupFilename).toList();
       expect(ours.length, 2);
-      expect(ours, isNot(contains('finanzas_backup_2026-07-14T03-00-00Z.json')));
+      expect(
+          ours, isNot(contains('finanzas_backup_2026-07-14T03-00-00Z.json')));
     });
 
-    test('un fallo de rotación NO invalida la copia, pero deja aviso', () async {
+    test('un fallo de rotación NO invalida la copia, pero deja aviso',
+        () async {
       await enable(lastRun: DateTime(2026, 7, 16, 3));
       final p = _MemoryProvider(failRotation: true);
       await serviceWith(p).runIfDue();

@@ -47,8 +47,8 @@ abstract class CloudBackupProvider {
   /// Nombre legible del destino, para los mensajes de estado ("Nextcloud").
   String get label;
 
-  /// Sube [bytes] como [filename]. Sobrescribe si ya existe.
-  Future<void> upload(String filename, List<int> bytes);
+  /// Devuelve el identificador de la subida para verificarla antes de rotar.
+  Future<BackupEntry> upload(String filename, List<int> bytes);
 
   /// Copias presentes en el destino. Puede incluir ficheros ajenos: filtrarlos
   /// es cosa de `isBackupFilename`.

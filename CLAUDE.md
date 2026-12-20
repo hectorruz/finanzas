@@ -739,10 +739,13 @@ nuevo que copiar.
    `backupLastRunAt`, así que `isBackupDue` seguiría `true` y reintentaría
    —export completo + subida— en **cada** reanudación. `backupLastAttemptAt` +
    `backupConsecutiveFailures` frenan el reintento `min(2^fallos, 24) h`.
-2. **Rotación con voz.** La rotación vive en el orquestador (`list()` →
-   `entriesToDelete` → `delete()`), no en los proveedores. Si falla, la copia
-   sigue siendo válida pero el aviso viaja en `backupLastResult`; **nunca un
-   `catch (_)` mudo**.
+2. **Verificación y rotación.** `BackupSchedulerService` comprueba que la
+   exportación es restaurable. `upload` devuelve el id de Drive o la ruta WebDAV
+   para releer el archivo y comparar los bytes. Una verificación fallida impide
+   la limpieza y deja el intento pendiente de reintento. Un fallo posterior al
+   listar o borrar conserva el éxito de la subida y añade un aviso visible en
+   `backupLastResult`. Si está activa la restricción de Wi-Fi y falla la consulta
+   de conectividad, se informa del error y se aplaza la subida.
 3. **Restaurar no borra los ajustes locales.** `BackupService.importJson` **muta
    la fila de `settings` existente** (`_applySettingsFromMap`, solo las claves de
    `_settingsToMap`) en vez de construir un `AppSettings()` nuevo. Antes, importar
@@ -750,12 +753,15 @@ nuevo que copiar.
    pagos, las credenciales de backup… — y restaurar desde la nube llegaba a apagar
    las propias copias. Test de regresión en `backup_roundtrip_test.dart`.
 
-**Retención (`backup_retention.dart`, puro):** nombre `finanzas_backup_<ISO-UTC>Z`
-en **UTC** para que el orden lexicográfico == cronológico siempre (con hora local,
-el horario de verano rompería el orden y la rotación borraría la copia
-equivocada). `entriesToDelete` **ignora ficheros ajenos** (`isBackupFilename`). El
-"conservar N copias" se traduce a historial real con `retentionHorizonLabel`
-("≈ 10 días") porque 10 copias diarias son solo 10 días.
+**Retención**. `isBackupFilename` solo acepta
+`finanzas_backup_YYYY-MM-DDTHH-MM-SSZ.json` con fecha y hora UTC válidas.
+`entriesToDelete` deja fuera los nombres manuales y las fechas futuras. Antes
+de borrar exige que el listado identifique la copia recién verificada y que
+los identificadores y los nombres automáticos sean únicos. Con
+`backupKeepLast == 0` se verifica la subida y se omite la rotación.
+Drive recorre todas las páginas y excluye carpetas y documentos ajenos.
+Nextcloud limita la rotación a hijos directos de la carpeta configurada y
+pide crear el archivo con `If-None-Match: *` para evitar sobrescrituras.
 
 **Id de notificación de fallo: `800000000`** (rango libre; pagos `810000000+`,
 sync `900000000+`). Solo avisa a partir del 2.º fallo consecutivo. Payload
@@ -953,7 +959,8 @@ Cada vez que añadas un campo así:
    **nullable** (como `secureScreenEnabled`).
 
 Historial: **v1** backfill de `uuid`/`updatedAt` en las colecciones sincronizables;
-**v2** saneo de los `int` de las copias en la nube.
+**v2** saneo de los `int` de las copias en la nube. La **v3** conserva los
+vínculos y sustituye los cortes de sincronización por referencias de contenido.
 
 ### Validación de copias
 

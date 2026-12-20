@@ -22,26 +22,56 @@ String backupFilename(DateTime now) {
   return '$_prefix${stamp}Z$_suffix';
 }
 
-/// ¿Es [name] una copia creada por esta app?
-///
-/// La rotación **solo** toca lo que casa aquí: la carpeta de Nextcloud puede
-/// estar compartida o tener otras cosas dentro, y borrar ficheros ajenos sería
-/// imperdonable.
-bool isBackupFilename(String name) =>
-    name.startsWith(_prefix) && name.endsWith(_suffix);
+final _nombreAutomatico = RegExp(
+    r'^finanzas_backup_(\d{4})-(\d\d)-(\d\d)T(\d\d)-(\d\d)-(\d\d)Z\.json$');
 
-/// Copias que sobran para dejar solo las [keepLast] más recientes.
-///
-/// Ordena por nombre (que es el timestamp UTC, ver [backupFilename]) en vez de
-/// por `modifiedAt`: la fecha del servidor puede ir desincronizada, el nombre lo
-/// puso quien hizo la copia. Ignora los ficheros que no sean nuestros.
-/// [keepLast] <= 0 significa "conservarlas todas" y no borra nada.
-List<BackupEntry> entriesToDelete(List<BackupEntry> entries, int keepLast) {
+/// Un nombre manual puede compartir el prefijo, pero nunca entra en la rotación.
+bool isBackupFilename(String name) {
+  final m = _nombreAutomatico.firstMatch(name);
+  if (m == null) return false;
+  int numero(int i) => int.parse(m[i]!);
+  if (numero(1) == 0) return false;
+  // El constructor normaliza fechas imposibles, así que exigimos ida y vuelta.
+  final fecha = DateTime.utc(
+      numero(1), numero(2), numero(3), numero(4), numero(5), numero(6));
+  return backupFilename(fecha) == name;
+}
+
+/// Si un listado parcial no identifica de forma unívoca la subida, no se
+/// toma ninguna decisión de borrado. El orquestador registra el aviso.
+List<BackupEntry> entriesToDelete(List<BackupEntry> entries, int keepLast,
+    {BackupEntry? protegida}) {
   if (keepLast <= 0) return const [];
-  final ours = entries.where((e) => isBackupFilename(e.name)).toList()
-    ..sort((a, b) => a.name.compareTo(b.name));
-  if (ours.length <= keepLast) return const [];
-  return ours.sublist(0, ours.length - keepLast);
+  final ids = <String>{};
+  final nombres = <String>{};
+  final propias = <BackupEntry>[];
+  var encontrada = protegida == null;
+  for (final entrada in entries) {
+    if (entrada.id.trim().isEmpty || !ids.add(entrada.id)) {
+      throw const FormatException(
+          'Listado con identificadores vacíos o repetidos.');
+    }
+    if (!isBackupFilename(entrada.name)) continue;
+    if (!nombres.add(entrada.name)) {
+      throw const FormatException('Hay varias copias con el mismo nombre.');
+    }
+    if (protegida != null) {
+      if (entrada.id == protegida.id && entrada.name == protegida.name) {
+        encontrada = true;
+      }
+      // Un reloj desajustado no debe borrar una subida de otro móvil más
+      // reciente ni desplazar nuestra copia fuera de la retención.
+      if (entrada.name.compareTo(protegida.name) > 0) continue;
+    }
+    propias.add(entrada);
+  }
+  if (!encontrada) {
+    throw const FormatException(
+        'La copia verificada no aparece en el listado.');
+  }
+  if (propias.length <= keepLast) return const [];
+  propias.sort((a, b) => a.name.compareTo(b.name));
+  return propias.sublist(0, propias.length - keepLast);
 }
 
 /// Cuánto historial cubre de verdad la retención configurada.
@@ -67,6 +97,7 @@ Duration retentionHorizon(BackupFrequency freq, int every, int keepLast) {
 
 /// [retentionHorizon] en texto ("≈ 3 meses de historial").
 String retentionHorizonLabel(BackupFrequency freq, int every, int keepLast) {
+  if (keepLast <= 0) return 'Sin límite de historial';
   final days = retentionHorizon(freq, every, keepLast).inDays;
   if (days < 14) return '≈ $days ${days == 1 ? 'día' : 'días'} de historial';
   if (days < 60) {

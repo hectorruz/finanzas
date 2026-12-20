@@ -7,6 +7,7 @@
 - El emparejamiento con borrado descarga y comprueba los datos antes de sustituirlos.
 - El protocolo móvil v2 conserva las ediciones simultáneas y permite reanudar una sesión interrumpida. Actualiza ambos móviles. Tras restaurar, sincroniza manualmente.
 - Los formularios y las ediciones en lote de la web avisan si han cambiado los registros.
+- Drive y Nextcloud comprueban cada subida antes de borrar copias antiguas. Se conservan las exportaciones manuales. Elige 0 para mantener todo el historial.
 
 ## v1.7.0
 

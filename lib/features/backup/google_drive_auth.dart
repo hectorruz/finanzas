@@ -92,7 +92,7 @@ class GoogleDriveAuth {
             await GoogleSignIn.instance.authenticate(scopeHint: kDriveScopes);
       }
       _current = account;
-      return account.authorizationClient
+      return await account.authorizationClient
           .authorizationHeaders(kDriveScopes, promptIfNecessary: interactive);
     } on GoogleSignInException catch (e) {
       if (!interactive) return null;

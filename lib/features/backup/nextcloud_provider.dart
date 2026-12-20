@@ -50,7 +50,8 @@ class NextcloudBackupProvider implements CloudBackupProvider {
     }
     final uri = Uri.tryParse(s);
     if (uri == null || uri.host.isEmpty) {
-      throw CloudBackupException('La dirección de Nextcloud no es válida: $raw');
+      throw CloudBackupException(
+          'La dirección de Nextcloud no es válida: $raw');
     }
     return uri;
   }
@@ -66,8 +67,8 @@ class NextcloudBackupProvider implements CloudBackupProvider {
 
   Uri _fileUri(String filename) => _join(folderUri, [filename]);
 
-  static Uri _join(Uri uri, List<String> segments) => uri.replace(
-      pathSegments: [
+  static Uri _join(Uri uri, List<String> segments) =>
+      uri.replace(pathSegments: [
         ...uri.pathSegments.where((s) => s.isNotEmpty),
         ...segments,
       ]);
@@ -84,25 +85,35 @@ class NextcloudBackupProvider implements CloudBackupProvider {
   }
 
   @override
-  Future<void> upload(String filename, List<int> bytes) async {
+  Future<BackupEntry> upload(String filename, List<int> bytes) async {
     _requireCredentials();
     await _ensureFolder();
     final res = await _send('PUT', _fileUri(filename),
-        body: bytes, extraHeaders: {'content-type': 'application/json'});
-    // 201 = creada, 204 = sobrescrita.
-    if (res.statusCode != 201 && res.statusCode != 204 && res.statusCode != 200) {
+        body: bytes,
+        extraHeaders: {
+          'content-type': 'application/json',
+          'if-none-match': '*'
+        });
+    // Si dos móviles coinciden en el mismo segundo, no sustituir la otra copia.
+    if (res.statusCode != 201 &&
+        res.statusCode != 204 &&
+        res.statusCode != 200) {
       throw _error('No se pudo subir la copia', res);
     }
+    return BackupEntry(
+        id: Uri.decodeFull(_fileUri(filename).path), name: filename);
   }
 
   @override
   Future<List<BackupEntry>> list() async {
     _requireCredentials();
     await _ensureFolder();
-    final res = await _send('PROPFIND', folderUri, extraHeaders: {
-      'depth': '1',
-      'content-type': 'application/xml',
-    }, body: utf8.encode(_propfindBody));
+    final res = await _send('PROPFIND', folderUri,
+        extraHeaders: {
+          'depth': '1',
+          'content-type': 'application/xml',
+        },
+        body: utf8.encode(_propfindBody));
     if (res.statusCode != 207) {
       throw _error('No se pudieron listar las copias', res);
     }
@@ -123,7 +134,9 @@ class NextcloudBackupProvider implements CloudBackupProvider {
   Future<void> delete(BackupEntry entry) async {
     _requireCredentials();
     final res = await _send('DELETE', base.replace(path: entry.id));
-    if (res.statusCode != 204 && res.statusCode != 200 && res.statusCode != 404) {
+    if (res.statusCode != 204 &&
+        res.statusCode != 200 &&
+        res.statusCode != 404) {
       throw _error('No se pudo borrar la copia ${entry.name}', res);
     }
   }
@@ -157,7 +170,7 @@ class NextcloudBackupProvider implements CloudBackupProvider {
     if (body != null) req.bodyBytes = body;
     try {
       final streamed = await _client.send(req);
-      return http.Response.fromStream(streamed);
+      return await http.Response.fromStream(streamed);
     } on CloudBackupException {
       rethrow;
     } catch (e) {
@@ -217,11 +230,15 @@ List<BackupEntry> parsePropfind(String xml, String folderPath) {
     final block = r.group(1)!;
     final href = _tag(block, 'href');
     if (href == null) continue;
-    final path = norm(href);
-    if (path == folder) continue; // la carpeta misma
+    final uri = Uri.parse(href);
+    final path = norm(uri.path);
+    if (uri.path.endsWith('/') ||
+        path.substring(0, path.lastIndexOf('/') + 1) != '$folder/') {
+      continue;
+    }
     if (RegExp(r'<[a-zA-Z]*:?collection\s*/?>').hasMatch(block)) continue;
 
-    final name = Uri.decodeFull(path.split('/').last);
+    final name = path.split('/').last;
     if (name.isEmpty) continue;
 
     final lengthRaw = _tag(block, 'getcontentlength');

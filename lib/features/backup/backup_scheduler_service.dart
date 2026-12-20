@@ -8,6 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
@@ -95,8 +96,9 @@ class BackupSchedulerService {
       if (s.backupWifiOnly && !await _hasWifi()) return;
 
       await _run(s, notify: true);
-    } catch (_) {
-      // runIfDue no debe tumbar nunca el arranque ni la reanudación de la app.
+    } catch (e) {
+      await _settings
+          .update((s) => s.backupLastResult = 'Error al preparar la copia. $e');
     }
   }
 
@@ -104,31 +106,51 @@ class BackupSchedulerService {
   /// UI. No mira la cadencia ni el backoff, pero sí respeta el gate de Wi-Fi.
   Future<BackupResult> runNow({bool notify = false}) async {
     final s = await _settings.getOrCreate();
-    if (s.backupWifiOnly && !await _hasWifi()) {
-      return BackupResult.failure(
-          'No se copió: no hay Wi-Fi (puedes desactivar "solo con Wi-Fi").');
+    try {
+      if (s.backupWifiOnly && !await _hasWifi()) {
+        return BackupResult.failure(
+            'No se copió: no hay Wi-Fi (puedes desactivar "solo con Wi-Fi").');
+      }
+      return await _run(s, notify: notify);
+    } catch (e) {
+      return BackupResult.failure('$e');
     }
-    return _run(s, notify: notify);
   }
 
   Future<BackupResult> _run(AppSettings s, {required bool notify}) async {
     final now = _now();
     final provider = _providerBuilder(s);
     try {
-      final json = await BackupService(_isar).exportJson();
+      final servicio = BackupService(_isar);
+      final json = await servicio.exportJson();
+      // Si nuestra propia copia no se puede restaurar, conservar todo el historial.
+      servicio.preparar(json);
+      final bytes = utf8.encode(json);
       final filename = backupFilename(now);
-      await provider.upload(filename, utf8.encode(json));
-
-      // Rotación: si falla, la copia ya está subida y es válida — no se
-      // invalida el éxito, pero el aviso viaja en el mensaje de estado.
-      String? rotationWarning;
+      final subida = await provider.upload(filename, bytes);
       try {
-        final entries = await provider.list();
-        for (final old in entriesToDelete(entries, s.backupKeepLast)) {
-          await provider.delete(old);
+        if (subida.name != filename ||
+            subida.id.isEmpty ||
+            !listEquals(bytes, await provider.download(subida))) {
+          throw CloudBackupException('El contenido recibido no coincide.');
         }
-      } on CloudBackupException catch (e) {
-        rotationWarning = 'no se pudieron borrar copias antiguas: ${e.message}';
+      } catch (e) {
+        throw CloudBackupException(
+            'Copia subida sin verificar. Se mantiene el historial anterior. $e');
+      }
+
+      String? rotationWarning;
+      if (s.backupKeepLast > 0) {
+        try {
+          final entries = await provider.list();
+          final antiguas =
+              entriesToDelete(entries, s.backupKeepLast, protegida: subida);
+          for (final old in antiguas) {
+            await provider.delete(old);
+          }
+        } catch (e) {
+          rotationWarning = 'no se completó el borrado de copias antiguas. $e';
+        }
       }
 
       final label = provider.label;
@@ -250,9 +272,8 @@ class BackupSchedulerService {
       final results = await _connectivityProbe();
       return results.contains(ConnectivityResult.wifi) ||
           results.contains(ConnectivityResult.ethernet);
-    } catch (_) {
-      // Si no sabemos el estado de la red, no bloqueamos la copia.
-      return true;
+    } catch (e) {
+      throw CloudBackupException('No se pudo comprobar la conexión Wi-Fi. $e');
     }
   }
 

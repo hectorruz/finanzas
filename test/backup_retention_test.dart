@@ -37,7 +37,32 @@ void main() {
 
   group('isBackupFilename', () {
     test('acepta las nuestras', () {
-      expect(isBackupFilename('finanzas_backup_2026-07-17T03-00-00Z.json'), isTrue);
+      expect(isBackupFilename('finanzas_backup_2026-07-17T03-00-00Z.json'),
+          isTrue);
+    });
+
+    test('exige un instante UTC real y descarta las exportaciones manuales',
+        () {
+      expect(isBackupFilename('finanzas_backup_2024-02-29T23-59-59Z.json'),
+          isTrue);
+      for (final sello in [
+        'manual',
+        '',
+        '2026-07-17',
+        '2026-07-17T03-00-00.123',
+        '2026-07-17T03-00-00.123Z',
+        '2026-07-17T03-00-00',
+        '2026-02-29T03-00-00Z',
+        '2026-00-17T03-00-00Z',
+        '2026-12-17T24-00-00Z',
+        '2026-12-17T00-60-00Z',
+        '2026-12-17T00-00-60Z',
+        '2026-11-31T00-00-00Z',
+        '0000-01-01T00-00-00Z'
+      ]) {
+        expect(isBackupFilename('finanzas_backup_$sello.json'), isFalse,
+            reason: sello);
+      }
     });
 
     test('rechaza ficheros ajenos', () {
