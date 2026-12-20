@@ -74,6 +74,19 @@ class TransactionFilter {
 
 enum TransactionSort { dateDesc, dateAsc, amountDesc, amountAsc }
 
+class LoteInvalido extends StateError {
+  LoteInvalido(String motivo, this.ids)
+      : super('$motivo Movimientos: ${ids.join(", ")}.');
+  final List<int> ids;
+}
+
+List<int> transferenciasCirculares(
+        Iterable<TransactionModel> filas, int cuenta) =>
+    [
+      for (final t in filas)
+        if (t.type == TransactionType.transfer && t.toAccountId == cuenta) t.id,
+    ];
+
 class TransactionRepository {
   TransactionRepository(this._isar);
   final Isar _isar;
@@ -107,8 +120,8 @@ class TransactionRepository {
     // ajuste de una cuenta nunca altera gastos históricos de forma indirecta.
     if (relevantChange) {
       txn.chargeDate = await _plannedChargeDate(txn);
-    } else if (txn.type != TransactionType.expense) {
-      txn.chargeDate = null;
+    } else {
+      txn.chargeDate = previous.chargeDate;
     }
     stampForSave(txn);
     return _isar.transactions.put(txn);
@@ -169,20 +182,33 @@ class TransactionRepository {
   /// Mueve en lote varios movimientos a otra cuenta.
   Future<void> bulkSetAccount(List<int> ids, int accountId,
       {Map<String, dynamic>? revisiones}) async {
-    final account = await _isar.accounts.get(accountId);
     await _isar.writeTxn(() async {
-      final now = DateTime.now();
-      for (final id in ids) {
+      final account = await _isar.accounts.get(accountId);
+      if (account == null || account.deletedAt != null || account.archived) {
+        throw LoteInvalido('La cuenta elegida ya no está disponible.', ids);
+      }
+      final filas = <TransactionModel>[];
+      for (final id in ids.toSet()) {
         final t = await _isar.transactions.get(id);
         comprobarRevision(t, revisiones?['$id'] as String?);
-        if (t == null) continue;
+        if (t == null || t.deletedAt != null) {
+          throw LoteInvalido('El movimiento ya no existe.', [id]);
+        }
+        filas.add(t);
+      }
+      final invalidas = transferenciasCirculares(filas, accountId);
+      if (invalidas.isNotEmpty) {
+        throw LoteInvalido('Origen y destino deben ser distintos.', invalidas);
+      }
+      final now = DateTime.now();
+      for (final t in filas) {
+        if (t.accountId == accountId) continue;
         t.accountId = accountId;
         t.chargeDate = plannedChargeDate(
           type: t.type,
           expenseDate: t.date,
-          accountType: account?.type ?? AccountType.bank,
-          chargeExpensesNextCalendarDay:
-              account?.chargeExpensesNextBusinessDay ?? false,
+          accountType: account.type,
+          chargeExpensesNextCalendarDay: account.chargeExpensesNextBusinessDay,
         );
         stampForSave(t, now: now);
         await _isar.transactions.put(t);

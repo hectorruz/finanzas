@@ -179,6 +179,8 @@ class DataApi {
       }
 
       _json(req, 404, {'error': 'not_found'});
+    } on LoteInvalido catch (e) {
+      _json(req, 409, {'error': e.message, 'ids': e.ids});
     } on StateError catch (e) {
       _json(req, 409, {'error': e.message});
     } catch (e) {

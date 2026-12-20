@@ -403,7 +403,7 @@ class _BatchBar extends ConsumerWidget {
 
   Future<void> _setAccount(BuildContext context, WidgetRef ref) async {
     final accounts = ref.read(webAccountsByIdProvider);
-    final list = accounts.values.toList()
+    final list = accounts.values.where((a) => !a.archived).toList()
       ..sort((a, b) => a.name.compareTo(b.name));
     final choice = await showDialog<_IdChoice>(
       context: context,

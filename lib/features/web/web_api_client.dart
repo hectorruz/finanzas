@@ -318,7 +318,15 @@ class WebApiException implements Exception {
   final int statusCode;
   final String body;
   @override
-  String toString() => statusCode == 409
-      ? 'El registro ha cambiado. Actualiza la lista y revisa los cambios.'
-      : 'WebApiException($statusCode): $body';
+  String toString() {
+    if (statusCode != 409) return 'WebApiException($statusCode): $body';
+    try {
+      final datos = jsonDecode(body);
+      if (datos is Map && datos['error'] is String)
+        return datos['error'] as String;
+    } on FormatException {
+      return 'Conflicto al guardar: $body';
+    }
+    return 'El registro ha cambiado. Actualiza la lista y revisa los cambios.';
+  }
 }

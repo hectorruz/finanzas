@@ -79,14 +79,16 @@ class WearCommandService {
 
     final resolved = await _resolve(input);
     if (resolved.error != null) return _invalid(command, resolved.error!);
+    final existing = await _transactions.getByUuid(input.uuid);
     final desired = _DesiredTransaction(
+      fecha: fechaEdicionWear(input.date,
+          command.operation == WearOperation.update ? existing?.date : null),
       input: input,
       accountId: resolved.account!.id,
       toAccountId: resolved.toAccount?.id,
       categoryId: resolved.category?.id,
     );
 
-    final existing = await _transactions.getByUuid(input.uuid);
     if (command.operation == WearOperation.create) {
       if (existing != null) {
         if (existing.deletedAt == null && desired.equals(existing)) {
@@ -308,8 +310,35 @@ class _ResolvedReferences {
   final String? error;
 }
 
+/// Los relojes v1 anteriores siempre enviaban la medianoche local. El editor
+/// permite cambiar el día, pero no la hora.
+DateTime fechaEdicionWear(DateTime recibida, DateTime? anterior) {
+  if (anterior == null) return recibida;
+  final dia = recibida.toLocal();
+  final original = anterior.toLocal();
+  if (dia.year == original.year &&
+      dia.month == original.month &&
+      dia.day == original.day) {
+    return anterior;
+  }
+  if (dia == DateTime(dia.year, dia.month, dia.day)) {
+    return DateTime(
+        dia.year,
+        dia.month,
+        dia.day,
+        original.hour,
+        original.minute,
+        original.second,
+        original.millisecond,
+        original.microsecond);
+  }
+  return recibida;
+}
+
 class _DesiredTransaction {
+  final DateTime fecha;
   const _DesiredTransaction({
+    required this.fecha,
     required this.input,
     required this.accountId,
     required this.toAccountId,
@@ -326,7 +355,7 @@ class _DesiredTransaction {
       ..type = input.type
       ..amountCents = input.amountCents
       ..concept = input.concept
-      ..date = input.date
+      ..date = fecha
       ..note = input.note
       ..accountId = accountId
       ..toAccountId =
@@ -338,7 +367,7 @@ class _DesiredTransaction {
       target.type == input.type &&
       target.amountCents == input.amountCents &&
       target.concept == input.concept &&
-      target.date.millisecondsSinceEpoch == input.date.millisecondsSinceEpoch &&
+      target.date.millisecondsSinceEpoch == fecha.millisecondsSinceEpoch &&
       target.note == input.note &&
       target.accountId == accountId &&
       target.toAccountId ==

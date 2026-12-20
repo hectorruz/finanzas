@@ -67,7 +67,6 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneId
 
 class MainActivity : ComponentActivity() {
     private var notificationAccessGranted by mutableStateOf(false)
@@ -417,7 +416,10 @@ private fun WearDraft.toMovement(
         type = type,
         amountCents = amountCents ?: 0,
         concept = concept,
-        date = date.atStartOfDay(ZoneId.systemDefault()).toInstant(),
+        date = instante(),
+        chargeDate = previous?.takeIf {
+            it.accountUuid == accountUuid && it.type == type && it.date == instante()
+        }?.chargeDate,
         note = note,
         accountUuid = accountUuid ?: "",
         accountName = account?.name ?: "Sin cuenta",

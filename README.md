@@ -18,7 +18,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | Área | Resumen |
 | --- | --- |
 | **Cuentas** | Banco, efectivo, inversión, **depósito a plazo** y **Letra del Tesoro**, con subcuentas de profundidad ilimitada, archivado y saldo inicial. Las cuentas bancarias pueden cobrar los gastos nuevos el siguiente día natural; los depósitos estiman el interés **neto** y las letras la ganancia al vencimiento. |
-| **Movimientos** | Ingresos, gastos y transferencias, con filtros tipo Excel, búsqueda por texto, edición en lote y detalle en hoja inferior. Los gastos aplazados muestran por separado la fecha del gasto y la de cobro. |
+| **Movimientos** | Ingresos, gastos y transferencias, con filtros tipo Excel, búsqueda por texto, edición en lote y detalle en hoja inferior. Los gastos aplazados muestran por separado la fecha del gasto y la de cobro. Si un cambio en lote deja una transferencia en la misma cuenta, se cancela el lote y se indican los movimientos afectados. |
 | **Categorías** | Categorías de ingreso/gasto con subcategorías de profundidad ilimitada, icono y color. |
 | **Recurrentes** | Plantillas (nómina, suscripciones…) con frecuencia × intervalo; se materializan solas al abrir la app, sin duplicarse aunque lo hagan dos móviles vinculados, y avisan con una **notificación local** configurable. Borrar o archivar la cuenta pausa la regla. Para reactivarla, elige una cuenta activa y confirma la próxima fecha. |
 | **Tickets (OCR)** | Escaneo **on-device** con ML Kit: comercio, total y fecha con marca de confianza, memoria de correcciones comercio → categoría, detección de duplicados y copia de la foto al álbum "Finanzas" de la galería. |
@@ -32,7 +32,7 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 | **Seguridad** | Bloqueo de la app con la credencial del dispositivo (huella/PIN) y ocultación del contenido en el conmutador de tareas. |
 | **Alta rápida** | Tile de Ajustes rápidos que abre un popup translúcido para apuntar un gasto sin abrir la app ni pasar el bloqueo. |
 | **Actualizaciones** | Busca nuevas versiones cada día. El aviso muestra los cambios y permite actualizar por Wi-Fi o datos móviles, o recordar en 24 horas. El historial de versiones está en Ajustes. |
-| **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, captura de pagos hechos con el reloj usando las reglas del móvil, edición, borrado, cola sin conexión y privacidad propia. |
+| **Wear OS** | App de reloj emparejada automáticamente con el móvil: interfaz adaptativa para pantallas redondas, color y AMOLED sincronizados con el móvil, últimos 20 movimientos, alta rápida de gasto/ingreso/transferencia, captura de pagos hechos con el reloj usando las reglas del móvil, edición que respeta la hora y el cobro originales, borrado, cola sin conexión y privacidad propia. |
 
 ---
 

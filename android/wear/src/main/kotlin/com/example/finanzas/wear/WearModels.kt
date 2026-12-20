@@ -106,12 +106,21 @@ data class WearDraft(
     val amountCents: Long? = null,
     val concept: String = "",
     val date: LocalDate = LocalDate.now(),
+    val instanteOriginal: Instant? = null,
     val note: String = "",
     val accountUuid: String? = null,
     val toAccountUuid: String? = null,
     val categoryUuid: String? = null,
     val baseUpdatedAt: Instant? = null,
 ) {
+    fun instante(): Instant {
+        val zona = ZoneId.systemDefault()
+        val previo = instanteOriginal?.atZone(zona)
+        if (previo == null) return date.atStartOfDay(zona).toInstant()
+        if (previo.toLocalDate() == date) return previo.toInstant()
+        return date.atTime(previo.toLocalTime()).atZone(zona).toInstant()
+    }
+
     fun validationError(snapshot: WearSnapshot): String? {
         if (amountCents == null || amountCents <= 0) return "Introduce un importe válido"
         val account = snapshot.accounts.firstOrNull {
@@ -144,6 +153,7 @@ data class WearDraft(
             type = movement.type,
             amountCents = movement.amountCents,
             concept = movement.concept,
+            instanteOriginal = movement.date,
             date = movement.date.atZone(ZoneId.systemDefault()).toLocalDate(),
             note = movement.note,
             accountUuid = movement.accountUuid,
@@ -260,7 +270,7 @@ object WearJson {
             .put("concept", draft.concept.trim())
             .put(
                 "date",
-                draft.date.atStartOfDay(ZoneId.systemDefault()).toInstant().toString(),
+                draft.instante().toString(),
             )
             .put("note", draft.note.trim())
             .put("accountUuid", draft.accountUuid ?: "")
@@ -286,6 +296,7 @@ object WearJson {
             type = MovementType.fromWire(tx.getString("type")),
             amountCents = tx.getLong("amountCents"),
             concept = tx.optString("concept"),
+            instanteOriginal = if (operation == CommandOperation.UPDATE) Instant.parse(tx.getString("date")) else null,
             date = Instant.parse(tx.getString("date"))
                 .atZone(ZoneId.systemDefault())
                 .toLocalDate(),

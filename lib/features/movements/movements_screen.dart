@@ -322,10 +322,18 @@ class _MovementsScreenState extends ConsumerState<MovementsScreen> {
       ),
     );
     if (chosen == null) return;
-    await ref
-        .read(transactionRepositoryProvider)
-        .bulkSetAccount(_selected.toList(), chosen);
-    _clearSelection();
+    if (!mounted) return;
+    try {
+      await ref
+          .read(transactionRepositoryProvider)
+          .bulkSetAccount(_selected.toList(), chosen);
+      if (mounted) _clearSelection();
+    } on StateError catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    }
   }
 }
 
@@ -365,8 +373,8 @@ class _FilterChipsBar extends ConsumerWidget {
         InputChip(
           avatar: const Icon(Icons.label_outline, size: 16),
           label: Text(categoriesById[id]?.name ?? 'Categoría'),
-          onDeleted: () => notifier.state = filter.copyWith(
-              categoryIds: {...filter.categoryIds}..remove(id)),
+          onDeleted: () => notifier.state =
+              filter.copyWith(categoryIds: {...filter.categoryIds}..remove(id)),
         ),
       if (filter.minCents != null || filter.maxCents != null)
         InputChip(
@@ -473,7 +481,8 @@ class _SummaryBar extends StatelessWidget {
           Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Neto: ', style: TextStyle(fontWeight: FontWeight.w600)),
+              const Text('Neto: ',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
               MoneyText(
                 netCents,
                 signed: true,

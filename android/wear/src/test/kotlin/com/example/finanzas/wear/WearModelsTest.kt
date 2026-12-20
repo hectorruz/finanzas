@@ -214,4 +214,16 @@ class WearModelsTest {
         )
         assertTrue(formatMoney(1234, "EUR").contains("12,34"))
     }
+
+    @Test
+    fun conservaInstanteDuranteEdicionYReintento() {
+        val original = Instant.parse("2026-01-31T16:45:12.123Z")
+        val fecha = original.atZone(java.time.ZoneId.systemDefault()).toLocalDate()
+        val borrador = WearDraft(date = fecha, instanteOriginal = original,
+            baseUpdatedAt = original, accountUuid = "banco", amountCents = 2345)
+        val orden = WearJson.createCommand(CommandOperation.UPDATE, borrador.copy(concept = "Tienda"))
+        assertEquals(original, WearJson.parsePending(orden.rawJson).draft.instante())
+        assertEquals(fecha.plusDays(1), borrador.copy(date = fecha.plusDays(1)).instante()
+            .atZone(java.time.ZoneId.systemDefault()).toLocalDate())
+    }
 }

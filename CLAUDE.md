@@ -850,6 +850,12 @@ calendario, analítica e informes. Activar o desactivar la cuenta **no hace
 backfill**. Al cambiar fecha, cuenta o tipo sí se recalcula; el resto de
 ediciones conserva el cobro existente.
 
+El cambio de cuenta por lote valida filas y revisiones dentro de la misma
+transacción. La API devuelve 409 con `error` e `ids` para transferencias
+circulares. Las filas que conservan cuenta no cambian de cobro ni de revisión.
+Wear conserva el instante original en el borrador. Para órdenes v1 antiguas,
+el móvil recupera la hora antes de comprobar reintentos y aplicar cambios.
+
 La matemática vive en `core/planning/charge_date_planner.dart`: se usa el día
 natural inmediatamente posterior, incluidos sábados, domingos y festivos. El
 saldo ignora un gasto con `chargeDate` futura hasta el inicio de ese día. El

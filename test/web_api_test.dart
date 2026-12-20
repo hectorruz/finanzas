@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'package:finanzas/data/repositories/transaction_repository.dart';
+import 'package:finanzas/features/wear/wear_command_service.dart';
+import 'package:finanzas/features/wear/wear_protocol.dart';
 import 'package:finanzas/data/models/account.dart';
 import 'package:finanzas/data/models/category.dart';
 import 'package:finanzas/data/models/enums.dart';
@@ -310,5 +314,78 @@ void main() {
         throwsA(isA<Exception>()));
     await c.updateRecurring(pausa.id, regla(true), revision: pausa.revision);
     expect((await c.recurring()).single.active, isTrue);
+  });
+
+  test(
+      'historial común móvil, web y Wear conserva el cobro y revierte lotes circulares',
+      () async {
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    final cuentas = AccountRepository(db);
+    final repo = TransactionRepository(db);
+    final banco = (await cuentas.getById(accountId))!;
+    final destino = await cuentas.save(Account()..name = 'Destino');
+    final fecha = DateTime(2026, 1, 31, 17, 45);
+    final id = await repo.save(TransactionModel()
+      ..amountCents = 2345
+      ..accountId = accountId
+      ..date = fecha
+      ..concept = 'Tienda');
+    final transferencia = await c.createTransaction(TransactionDto(
+        type: TransactionType.transfer,
+        accountId: accountId,
+        toAccountId: destino,
+        amountCents: 3000,
+        date: fecha,
+        concept: 'Traspaso'));
+    final filas = await c.transactions();
+    final revisiones = {for (final f in filas) '${f.id}': f.revision!};
+    await expectLater(
+        c.batchTransactions('setAccount', [id, transferencia],
+            accountId: destino, revisiones: revisiones),
+        throwsA(isA<WebApiException>()
+            .having((e) => e.statusCode, 'estado', 409)
+            .having((e) => jsonDecode(e.body)['ids'], 'filas', [
+          transferencia
+        ]).having((e) => e.toString(), 'motivo', contains('distintos'))));
+    expect((await repo.getById(id))!.accountId, accountId);
+    expect(await cuentas.balanceCents(destino), 3000);
+    expect(await cuentas.balanceCents(accountId), -5345);
+    banco.chargeExpensesNextBusinessDay = true;
+    await cuentas.save(banco);
+    await c.batchTransactions('setAccount', [id],
+        accountId: accountId, revisiones: revisiones);
+    final previo = (await repo.getById(id))!;
+    expect(previo.chargeDate, isNull);
+    final wear = WearCommandService(db);
+    final comando = jsonEncode({
+      'version': 1,
+      'op': 'update',
+      'commandId': 'cambio',
+      'baseUpdatedAt': previo.updatedAt.toUtc().toIso8601String(),
+      'transaction': {
+        'uuid': previo.uuid,
+        'type': 'expense',
+        'concept': 'Tienda nueva',
+        'date': DateTime(2026, 1, 31).toUtc().toIso8601String(),
+        'amountCents': 2345,
+        'accountUuid': banco.uuid
+      }
+    });
+    for (final resultado
+        in await wear.processEncodedCommands([comando, comando])) {
+      expect(resultado.status, WearResultStatus.applied);
+    }
+    final despues = (await c.transactions()).singleWhere((t) => t.id == id);
+    expect(despues.concept, 'Tienda nueva');
+    expect(despues.date, fecha);
+    expect(despues.chargeDate, isNull);
+    final snapshot = await wear.buildSnapshot();
+    final fila = (snapshot['transactions'] as List)
+        .singleWhere((t) => t['uuid'] == previo.uuid);
+    expect(DateTime.parse(fila['date'] as String).toLocal(), fecha);
+    expect(fila['chargeDate'], isNull);
+    expect(await cuentas.balanceCents(accountId), -5345);
   });
 }
