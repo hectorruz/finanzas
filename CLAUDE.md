@@ -959,6 +959,12 @@ defecto** y comprueba que un ajuste guardado con el valor viejo sigue decodifica
 
 `AppSettings.hideAmounts` (toggled by the eye in the dashboard AppBar) masks every monetary value app-wide. Render amounts with `MoneyText` (`lib/shared/widgets/money_text.dart`), which watches `hideAmountsProvider` and shows `kHiddenAmount` when active — prefer it over `Text(Money(x).format())` for on-screen figures.
 
+Los tickets y el ranking usan `MoneyText`. En Objetivos web, ocultar los
+importes retira del árbol de widgets la cuota, el progreso y el simulador
+(incluida la semántica del deslizador). La prueba de widgets conmuta el ojo
+con el planificador abierto. El proveedor de AMOLED reside junto a
+`WebSession` para aislar el acceso a localStorage de estas pantallas.
+
 ### State / data flow
 
 Isar is opened once in `main()` and injected via `isarProvider.overrideWithValue(isar)`. Every repository receives `Isar` through its Riverpod provider watching `isarProvider`. Screens watch `FutureProvider`s (or `StreamProvider` wrappers around `watchLazy`) for reactive updates.

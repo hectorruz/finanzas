@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:web/web.dart' as web;
 
 /// Persistencia del emparejamiento de la webapp en el `localStorage` del
@@ -57,3 +58,10 @@ class WebSession {
     // frente al móvil aunque se desconecte y vuelva a emparejar.
   }
 }
+
+/// Override **local del navegador** del modo AMOLED (persistido en `localStorage`
+/// vía [WebSession.amoled]). `null` = seguir el ajuste del móvil
+/// (`SettingsDto.amoled`). Es local para que cambiar el OLED en la web no altere
+/// el tema del móvil.
+final webAmoledOverrideProvider =
+    StateProvider<bool?>((ref) => WebSession.amoled);

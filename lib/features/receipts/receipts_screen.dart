@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
-import '../../core/money/money.dart';
+import '../../shared/widgets/money_text.dart';
 import '../../core/router/app_router.dart';
 import '../../data/models/receipt.dart';
 import '../../data/repositories/receipt_repository.dart';
@@ -81,18 +81,19 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
             children: [
               const _MerchantStats(),
               const Divider(),
-              for (final r in list) _ReceiptTile(
-                receipt: r,
-                selected: _selected.contains(r.id),
-                onTap: () {
-                  if (_selecting) {
-                    _toggle(r.id);
-                  } else {
-                    showReceiptDetailSheet(context, r.id);
-                  }
-                },
-                onLongPress: () => _toggle(r.id),
-              ),
+              for (final r in list)
+                _ReceiptTile(
+                  receipt: r,
+                  selected: _selected.contains(r.id),
+                  onTap: () {
+                    if (_selecting) {
+                      _toggle(r.id);
+                    } else {
+                      showReceiptDetailSheet(context, r.id);
+                    }
+                  },
+                  onLongPress: () => _toggle(r.id),
+                ),
             ],
           );
         },
@@ -121,10 +122,8 @@ class _ReceiptsScreenState extends ConsumerState<ReceiptsScreen> {
       await deleteReceiptImage(r.imagePath);
     }
     if (result.alsoDeleteLinked) {
-      final txnIds = selected
-          .map((r) => r.transactionId)
-          .whereType<int>()
-          .toList();
+      final txnIds =
+          selected.map((r) => r.transactionId).whereType<int>().toList();
       if (txnIds.isNotEmpty) {
         await ref.read(transactionRepositoryProvider).deleteMany(txnIds);
       }
@@ -172,8 +171,8 @@ class _ReceiptTile extends StatelessWidget {
               : const CircleAvatar(child: Icon(Icons.receipt_long)),
       title: Text(receipt.merchant.isEmpty ? 'Ticket' : receipt.merchant),
       subtitle: Text(DateFormat('d MMM yyyy', 'es').format(receipt.date)),
-      trailing: Text(
-        Money(receipt.totalCents).format(),
+      trailing: MoneyText(
+        receipt.totalCents,
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       onTap: onTap,
@@ -208,9 +207,8 @@ class _MerchantStats extends ConsumerWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Expanded(child: Text('${s.merchant} (${s.count})')),
-                      Text(Money(s.totalCents).format(),
-                          style:
-                              const TextStyle(fontWeight: FontWeight.w600)),
+                      MoneyText(s.totalCents,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),

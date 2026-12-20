@@ -25,6 +25,7 @@ class _WebGoalsPageState extends ConsumerState<WebGoalsPage> {
 
   @override
   Widget build(BuildContext context) {
+    final ocultar = ref.watch(webHideAmountsProvider);
     final goalsAsync = ref.watch(webGoalsProvider);
 
     return WebPage(
@@ -39,8 +40,8 @@ class _WebGoalsPageState extends ConsumerState<WebGoalsPage> {
         FilledButton.icon(
           icon: const Icon(Icons.add),
           label: const Text('Nuevo'),
-          onPressed: () =>
-              showDialog(context: context, builder: (_) => const WebGoalDialog()),
+          onPressed: () => showDialog(
+              context: context, builder: (_) => const WebGoalDialog()),
         ),
       ],
       child: goalsAsync.when(
@@ -73,20 +74,19 @@ class _WebGoalsPageState extends ConsumerState<WebGoalsPage> {
 
           return LayoutBuilder(builder: (context, constraints) {
             final wide = constraints.maxWidth >= 980;
-            final cardCols = constraints.maxWidth >= 720
-                ? 2
-                : 1;
+            final cardCols = constraints.maxWidth >= 720 ? 2 : 1;
             final grid = GridView.count(
               crossAxisCount: cardCols,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisSpacing: 16,
               mainAxisSpacing: 16,
-              childAspectRatio: 2.6,
+              mainAxisExtent: 158,
               children: [
                 for (final g in goals)
                   _GoalCard(
                     goal: g,
+                    ocultar: ocultar,
                     selected: g.id == _selectedId,
                     onTap: () => setState(() => _selectedId = g.id),
                     onEdit: () => showDialog(
@@ -104,11 +104,15 @@ class _WebGoalsPageState extends ConsumerState<WebGoalsPage> {
                   const SizedBox(width: 16),
                   SizedBox(
                     width: 360,
-                    child: _Workbench(
-                      key: ValueKey(selected.id),
-                      goal: selected,
-                      onClose: () => setState(() => _selectedId = null),
-                    ),
+                    child: ocultar
+                        ? const WebCard(
+                            child: Text(
+                                'Muestra los importes para usar el simulador.'))
+                        : _Workbench(
+                            key: ValueKey(selected.id),
+                            goal: selected,
+                            onClose: () => setState(() => _selectedId = null),
+                          ),
                   ),
                 ],
               );
@@ -125,11 +129,13 @@ class _GoalCard extends StatelessWidget {
   const _GoalCard({
     required this.goal,
     required this.selected,
+    required this.ocultar,
     required this.onTap,
     required this.onEdit,
   });
   final GoalDto goal;
   final bool selected;
+  final bool ocultar;
   final VoidCallback onTap;
   final VoidCallback onEdit;
 
@@ -160,22 +166,24 @@ class _GoalCard extends StatelessWidget {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium),
                   ),
-                  Text('${(goal.progress * 100).round()}%',
-                      style: Theme.of(context).textTheme.labelLarge),
+                  if (!ocultar)
+                    Text('${(goal.progress * 100).round()}%',
+                        style: Theme.of(context).textTheme.labelLarge),
                   IconButton(
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       onPressed: onEdit),
                 ],
               ),
               const SizedBox(height: 8),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: LinearProgressIndicator(
-                  value: goal.progress,
-                  minHeight: 8,
-                  color: Color(goal.colorValue),
+              if (!ocultar)
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: LinearProgressIndicator(
+                    value: goal.progress,
+                    minHeight: 8,
+                    color: Color(goal.colorValue),
+                  ),
                 ),
-              ),
               const SizedBox(height: 8),
               Row(
                 children: [
@@ -185,11 +193,12 @@ class _GoalCard extends StatelessWidget {
                   WebMoneyText(goal.targetCents,
                       style: TextStyle(color: scheme.outline)),
                   const Spacer(),
-                  if (goal.planLabel != null)
+                  if (!ocultar && goal.planLabel != null)
                     Flexible(
                       child: Text(goal.planLabel!,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: scheme.primary, fontSize: 12)),
+                          style:
+                              TextStyle(color: scheme.primary, fontSize: 12)),
                     ),
                 ],
               ),
@@ -280,17 +289,17 @@ class _WorkbenchState extends State<_Workbench> {
             onChanged: (v) => setState(() => _monthly = v.round()),
           ),
           const SizedBox(height: 8),
-          _statRow(context, Icons.event_available, 'Fecha estimada',
+          _statRow(
+              context,
+              Icons.event_available,
+              'Fecha estimada',
               projected == null
                   ? '—'
                   : DateFormat('MMMM yyyy', 'es').format(projected)),
           _statRow(context, Icons.timelapse, 'Meses restantes',
               months == null ? '—' : '$months'),
           if (goal.deadline != null)
-            _statRow(
-                context,
-                Icons.flag,
-                'Fecha límite fijada',
+            _statRow(context, Icons.flag, 'Fecha límite fijada',
                 DateFormat('d MMM yyyy', 'es').format(goal.deadline!)),
           if (goal.planMode == 'deadline' && goal.requiredMonthlyCents != null)
             _statRow(context, Icons.savings, 'Aporte necesario/mes',
