@@ -114,7 +114,8 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
     final client = ref.read(webClientProvider)!;
     try {
       if (widget.existing != null) {
-        await client.updateRecurring(widget.existing!.id, dto);
+        await client.updateRecurring(widget.existing!.id, dto,
+            revision: widget.existing!.revision);
       } else {
         await client.createRecurring(dto);
       }
@@ -131,7 +132,14 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
   Future<void> _delete() async {
     final e = widget.existing;
     if (e == null) return;
-    await ref.read(webClientProvider)!.deleteRecurring(e.id);
+    try {
+      await ref
+          .read(webClientProvider)!
+          .deleteRecurring(e.id, revision: widget.existing?.revision);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+      return;
+    }
     bumpWebRefresh(ref);
     if (mounted) Navigator.pop(context);
   }

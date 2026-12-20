@@ -2,7 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
-import '../model/entity_change.dart';
+import '../referencia_sync.dart';
 import '../descarga_inicial.dart';
 import 'sync_protocol.dart';
 
@@ -12,25 +12,6 @@ class PairResult {
   final String token;
   final String deviceId;
   final String displayName;
-}
-
-class ChangelogResult {
-  ChangelogResult({required this.sessionId, required this.summary});
-  final String sessionId;
-  final Map<String, int> summary;
-}
-
-class SessionResult {
-  SessionResult({
-    required this.status,
-    this.authoritative,
-    this.newWatermark,
-    this.settings,
-  });
-  final SyncSessionStatus status;
-  final List<EntityChange>? authoritative;
-  final DateTime? newWatermark;
-  final Map<String, dynamic>? settings;
 }
 
 /// Cliente HTTP del vinculado hacia el servidor del admin en la LAN.
@@ -59,7 +40,9 @@ class LanSyncClient {
             headers: const {'content-type': 'application/json'},
             body: jsonEncode({'protocol': SyncProtocol.version, ...cuerpo}))
         .timeout(const Duration(seconds: 60));
-    if (res.statusCode == 404 || res.statusCode == 401 || res.statusCode == 426) {
+    if (res.statusCode == 404 ||
+        res.statusCode == 401 ||
+        res.statusCode == 426) {
       throw StateError(SyncProtocol.actualizar);
     }
     _ensureOk(res);
@@ -107,59 +90,43 @@ class LanSyncClient {
         displayName: m['displayName'] as String);
   }
 
-  Future<Set<String>> exclusiones() async {
-    final res = await _client.get(_uri(SyncProtocol.seleccionPath),
-        headers: _authHeaders);
-    if (res.statusCode == 404) {
-      throw StateError(
-          'Actualiza la app del principal para sincronizar por opciones.');
+  Future<JsonSync> _peticion(String ruta,
+      {JsonSync? cuerpo, String? sesion}) async {
+    final url = _uri(ruta);
+    final res = await (cuerpo == null
+            ? _client.get(url, headers: _authHeaders)
+            : _client.post(url,
+                headers: _authHeaders, body: jsonEncode(cuerpo)))
+        .timeout(const Duration(seconds: 60));
+    if (res.statusCode == 404 || res.statusCode == 426) {
+      throw StateError(SyncProtocol.actualizar);
     }
     _ensureOk(res);
-    return (jsonDecode(res.body)['excluded'] as List).cast<String>().toSet();
+    final respuesta = jsonDecode(utf8.decode(res.bodyBytes)) as JsonSync;
+    if (sesion != null && respuesta['sessionId'] != sesion) {
+      throw StateError('La respuesta pertenece a otra sesión.');
+    }
+    return respuesta;
   }
 
-  /// Envía el changelog propio y obtiene el id de la sesión de revisión abierta
-  /// en el admin.
-  Future<ChangelogResult> pushChangelog({
-    required String deviceId,
-    required List<EntityChange> changes,
-    Set<String>? excluidas,
-  }) async {
-    final res = await _client.post(
-      _uri(SyncProtocol.changelogPath),
-      headers: _authHeaders,
-      body: jsonEncode({
-        ...encodeChangelogRequest(deviceId: deviceId, changes: changes),
-        if (excluidas != null) 'excluded': excluidas.toList()
-      }),
-    );
-    _ensureOk(res);
-    final m = jsonDecode(res.body) as Map<String, dynamic>;
-    return ChangelogResult(
-      sessionId: m['sessionId'] as String,
-      summary:
-          (m['summary'] as Map?)?.map((k, v) => MapEntry('$k', v as int)) ??
-              const {},
-    );
+  Future<JsonSync> oferta() async {
+    final datos = await _peticion(SyncProtocol.seleccionPath);
+    if (datos['protocol'] != SyncProtocol.version) {
+      throw StateError(SyncProtocol.actualizar);
+    }
+    return datos;
   }
 
-  Future<SessionResult> pollSession(String sessionId) async {
-    final res = await _client.get(_uri(SyncProtocol.sessionPath(sessionId)),
-        headers: _authHeaders);
-    _ensureOk(res);
-    final m = jsonDecode(res.body) as Map<String, dynamic>;
-    final status = SyncSessionStatus.values.firstWhere(
-        (s) => s.name == m['status'],
-        orElse: () => SyncSessionStatus.pending);
-    return SessionResult(
-      status: status,
-      authoritative:
-          m['authoritative'] == null ? null : decodeChanges(m['authoritative']),
-      newWatermark: m['newWatermark'] == null
-          ? null
-          : DateTime.parse(m['newWatermark'] as String),
-      settings: m['settings'] as Map<String, dynamic>?,
-    );
+  Future<JsonSync> enviar(JsonSync cuerpo) =>
+      _peticion(SyncProtocol.changelogPath,
+          cuerpo: cuerpo, sesion: cuerpo['sessionId'] as String?);
+
+  Future<JsonSync> consultar(String id) =>
+      _peticion(SyncProtocol.sessionPath(id), sesion: id);
+
+  Future<void> confirmar(String id, List<String> revisar) async {
+    await _peticion(SyncProtocol.acusePath,
+        cuerpo: {'sessionId': id, 'review': revisar}, sesion: id);
   }
 
   void close() => _client.close();

@@ -85,7 +85,8 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
     final client = ref.read(webClientProvider)!;
     try {
       if (widget.existing != null) {
-        await client.updateGoal(widget.existing!.id, dto);
+        await client.updateGoal(widget.existing!.id, dto,
+            revision: widget.existing!.revision);
       } else {
         await client.createGoal(dto);
       }
@@ -102,7 +103,14 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
   Future<void> _delete() async {
     final g = widget.existing;
     if (g == null) return;
-    await ref.read(webClientProvider)!.deleteGoal(g.id);
+    try {
+      await ref
+          .read(webClientProvider)!
+          .deleteGoal(g.id, revision: widget.existing?.revision);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+      return;
+    }
     bumpWebRefresh(ref);
     if (mounted) Navigator.pop(context);
   }

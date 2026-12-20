@@ -151,27 +151,36 @@ class _RulesList extends ConsumerWidget {
           Switch(
             value: r.active,
             onChanged: (v) async {
-              await ref.read(webClientProvider)!.updateRecurring(
-                    r.id,
-                    RecurringDto(
-                      name: r.name,
-                      type: r.type,
-                      amountCents: r.amountCents,
-                      concept: r.concept,
-                      frequency: r.frequency,
-                      interval: r.interval,
-                      nextDate: r.nextDate,
-                      endDate: r.endDate,
-                      active: v,
-                      accountId: r.accountId,
-                      categoryId: r.categoryId,
-                      notifyEnabled: r.notifyEnabled,
-                      destinationUuid: r.destinationUuid,
-                      notifyDaysBefore: r.notifyDaysBefore,
-                      notifyHour: r.notifyHour,
-                      notifyMinute: r.notifyMinute,
-                    ),
-                  );
+              try {
+                await ref.read(webClientProvider)!.updateRecurring(
+                      r.id,
+                      RecurringDto(
+                        name: r.name,
+                        type: r.type,
+                        amountCents: r.amountCents,
+                        concept: r.concept,
+                        frequency: r.frequency,
+                        interval: r.interval,
+                        nextDate: r.nextDate,
+                        endDate: r.endDate,
+                        active: v,
+                        accountId: r.accountId,
+                        categoryId: r.categoryId,
+                        notifyEnabled: r.notifyEnabled,
+                        destinationUuid: r.destinationUuid,
+                        notifyDaysBefore: r.notifyDaysBefore,
+                        notifyHour: r.notifyHour,
+                        notifyMinute: r.notifyMinute,
+                      ),
+                      revision: r.revision,
+                    );
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context)
+                      .showSnackBar(SnackBar(content: Text('$e')));
+                }
+                return;
+              }
               bumpWebRefresh(ref);
             },
           ),

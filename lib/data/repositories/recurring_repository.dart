@@ -5,6 +5,7 @@ import '../../core/db/isar_provider.dart';
 import '../../core/planning/charge_date_planner.dart';
 import '../../core/planning/recurring_occurrence_identity.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../revision_registro.dart';
 import '../../core/planning/goal_planning.dart';
 import '../models/goal.dart';
 import 'account_repository.dart';
@@ -25,15 +26,21 @@ class RecurringRepository {
         .watch(fireImmediately: true);
   }
 
-  Future<int> save(RecurringRule rule) {
+  Future<int> save(RecurringRule rule, {String? revision}) {
     stampForSave(rule);
-    return _isar.writeTxn(() => _isar.recurringRules.put(rule));
+    return _isar.writeTxn(() async {
+      if (revision != null) {
+        comprobarRevision(await _isar.recurringRules.get(rule.id), revision);
+      }
+      return _isar.recurringRules.put(rule);
+    });
   }
 
   /// Borrado lógico (tombstone) para que se propague en la sincronización.
-  Future<void> delete(int id) {
+  Future<void> delete(int id, {String? revision}) {
     return _isar.writeTxn(() async {
       final rule = await _isar.recurringRules.get(id);
+      comprobarRevision(rule, revision);
       if (rule == null) return;
       stampForDelete(rule);
       await _isar.recurringRules.put(rule);

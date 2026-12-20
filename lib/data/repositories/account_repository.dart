@@ -3,6 +3,7 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../revision_registro.dart';
 import '../../features/accounts/deposit_math.dart';
 import '../models/account.dart';
 import '../models/goal.dart';
@@ -45,9 +46,14 @@ class AccountRepository {
   Future<Account?> getByUuid(String uuid) =>
       _isar.accounts.filter().uuidEqualTo(uuid).findFirst();
 
-  Future<int> save(Account account) {
+  Future<int> save(Account account, {String? revision}) {
     stampForSave(account);
-    return _isar.writeTxn(() => _isar.accounts.put(account));
+    return _isar.writeTxn(() async {
+      if (revision != null) {
+        comprobarRevision(await _isar.accounts.get(account.id), revision);
+      }
+      return _isar.accounts.put(account);
+    });
   }
 
   Future<void> archive(int id, {bool archived = true}) async {
@@ -65,10 +71,11 @@ class AccountRepository {
   /// (su "abuelo"), conservando el resto del árbol en lugar de quedar huérfanas.
   /// Todo se marca como tombstone (`deletedAt`) en vez de borrarse físicamente,
   /// para que el borrado se propague en la sincronización.
-  Future<void> delete(int id) async {
+  Future<void> delete(int id, {String? revision}) async {
     await _isar.writeTxn(() async {
       final now = DateTime.now();
       final deleted = await _isar.accounts.get(id);
+      comprobarRevision(deleted, revision);
       if (deleted == null) return;
 
       final children =

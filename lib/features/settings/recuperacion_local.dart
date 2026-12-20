@@ -7,6 +7,7 @@ import '../../data/validacion_copia.dart';
 import '../../data/repositories/receipt_repository.dart';
 import '../../data/repositories/recurring_repository.dart';
 import '../dashboard/dashboard_providers.dart';
+import '../sync/sync_service.dart';
 import '../notifications/notification_service.dart';
 
 String _fecha(DateTime? fecha) => fecha == null
@@ -88,6 +89,8 @@ Future<void> confirmarRestauracion(BuildContext context, WidgetRef ref,
   }
   await servicio.restaurar(operacion);
   if (context.mounted) {
+    ref.read(syncServerControllerProvider.notifier).invalidarRevisiones();
+    ref.invalidate(estadoSincronizacionProvider);
     ref.invalidate(merchantStatsProvider);
     ref.invalidate(totalBalanceProvider);
     ref.invalidate(balanceSubtotalsProvider);

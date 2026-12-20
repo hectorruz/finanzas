@@ -92,9 +92,11 @@ String webCategoryPath(int? categoryId, Map<int, CategoryDto> byId) {
 }
 
 class AccountDto implements WebTreeItem {
+  final String? revision;
   final String uuid;
   AccountDto({
     this.uuid = '',
+    this.revision,
     this.id = 0,
     required this.name,
     this.type = AccountType.bank,
@@ -156,6 +158,7 @@ class AccountDto implements WebTreeItem {
 
   static AccountDto fromJson(Map<String, dynamic> m) => AccountDto(
         uuid: m['uuid'] as String? ?? '',
+        revision: m['revision'] as String?,
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
         type: enumByName(
@@ -209,7 +212,9 @@ class AccountDto implements WebTreeItem {
 }
 
 class CategoryDto implements WebTreeItem {
+  final String? revision;
   CategoryDto({
+    this.revision,
     this.id = 0,
     required this.name,
     this.kind = CategoryKind.expense,
@@ -236,6 +241,7 @@ class CategoryDto implements WebTreeItem {
   bool get isSubcategory => parentId != null;
 
   static CategoryDto fromJson(Map<String, dynamic> m) => CategoryDto(
+        revision: m['revision'] as String?,
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
         kind: enumByName(
@@ -259,7 +265,9 @@ class CategoryDto implements WebTreeItem {
 }
 
 class TransactionDto {
+  final String? revision;
   TransactionDto({
+    this.revision,
     this.id,
     required this.type,
     required this.amountCents,
@@ -288,6 +296,7 @@ class TransactionDto {
   final int? receiptId;
 
   static TransactionDto fromJson(Map<String, dynamic> m) => TransactionDto(
+        revision: m['revision'] as String?,
         id: m['id'] as int?,
         type: enumByName(TransactionType.values, m['type'] as String?,
             TransactionType.expense),
@@ -324,7 +333,9 @@ class TransactionDto {
 }
 
 class RecurringDto {
+  final String? revision;
   RecurringDto({
+    this.revision,
     this.id = 0,
     required this.name,
     this.type = TransactionType.expense,
@@ -363,6 +374,7 @@ class RecurringDto {
   final int notifyMinute;
 
   static RecurringDto fromJson(Map<String, dynamic> m) => RecurringDto(
+        revision: m['revision'] as String?,
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
         type: enumByName(TransactionType.values, m['type'] as String?,
@@ -407,7 +419,9 @@ class RecurringDto {
 }
 
 class GoalDto {
+  final String? revision;
   GoalDto({
+    this.revision,
     this.id = 0,
     required this.name,
     this.targetCents = 0,
@@ -462,6 +476,7 @@ class GoalDto {
       );
 
   static GoalDto fromJson(Map<String, dynamic> m) => GoalDto(
+        revision: m['revision'] as String?,
         id: m['id'] as int? ?? 0,
         name: m['name'] as String? ?? '',
         targetCents: m['targetCents'] as int? ?? 0,
@@ -492,7 +507,9 @@ class GoalDto {
 }
 
 class ReceiptDto {
+  final String? revision;
   ReceiptDto({
+    this.revision,
     required this.id,
     required this.merchant,
     required this.totalCents,
@@ -515,6 +532,7 @@ class ReceiptDto {
   final bool hasImage;
 
   static ReceiptDto fromJson(Map<String, dynamic> m) => ReceiptDto(
+        revision: m['revision'] as String?,
         id: m['id'] as int? ?? 0,
         merchant: m['merchant'] as String? ?? '',
         totalCents: m['totalCents'] as int? ?? 0,

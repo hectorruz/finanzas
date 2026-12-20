@@ -5,6 +5,8 @@
 - Se rechazan copias incompletas antes de reemplazar datos y se conserva la cuenta del ticket al restaurar.
 - La restauración muestra una comparación y conserva un respaldo local recuperable, independiente de la nube.
 - El emparejamiento con borrado descarga y comprueba los datos antes de sustituirlos.
+- El protocolo móvil v2 conserva las ediciones simultáneas y permite reanudar una sesión interrumpida. Actualiza ambos móviles. Tras restaurar, sincroniza manualmente.
+- Los formularios y las ediciones en lote de la web avisan si han cambiado los registros.
 
 ## v1.7.0
 

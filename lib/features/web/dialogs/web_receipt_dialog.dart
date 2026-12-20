@@ -74,6 +74,7 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
     try {
       await client.createReceipt(
         existingReceiptId: widget.existing?.id,
+        revision: widget.existing?.revision,
         merchant: _merchant.text.trim(),
         totalCents: _totalCents,
         date: _date,
@@ -170,8 +171,8 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
               const SizedBox(height: 12),
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.event,
-                    color: noDate ? Colors.orange : null),
+                leading:
+                    Icon(Icons.event, color: noDate ? Colors.orange : null),
                 title: const Text('Fecha'),
                 subtitle: noDate ? const Text('No detectada') : null,
                 trailing: Text(DateFormat('d MMM yyyy', 'es').format(_date)),
@@ -213,8 +214,8 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(_error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error)),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                 ),
               const SizedBox(height: 20),
               Row(

@@ -81,6 +81,12 @@ class _WebMovementsPageState extends ConsumerState<WebMovementsPage> {
             ],
             if (_selected.isNotEmpty) ...[
               _BatchBar(
+                revisiones: {
+                  for (final t
+                      in txnsAsync.valueOrNull ?? const <TransactionDto>[])
+                    if (_selected.contains(t.id) && t.revision != null)
+                      '${t.id}': t.revision!
+                },
                 selected: _selected,
                 onClear: () => setState(_selected.clear),
                 onDone: () => setState(_selected.clear),
@@ -320,10 +326,12 @@ class _DetailPanel extends StatelessWidget {
 class _BatchBar extends ConsumerWidget {
   const _BatchBar({
     required this.selected,
+    required this.revisiones,
     required this.onClear,
     required this.onDone,
   });
   final Set<int> selected;
+  final Map<String, String> revisiones;
   final VoidCallback onClear;
   final VoidCallback onDone;
 
@@ -378,9 +386,17 @@ class _BatchBar extends ConsumerWidget {
       ),
     );
     if (choice == null) return;
-    await ref.read(webClientProvider)!.batchTransactions(
-        'setCategory', selected.toList(),
-        categoryId: choice.id);
+    try {
+      await ref.read(webClientProvider)!.batchTransactions(
+          'setCategory', selected.toList(),
+          categoryId: choice.id, revisiones: revisiones);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
     bumpWebRefresh(ref);
     onDone();
   }
@@ -397,9 +413,17 @@ class _BatchBar extends ConsumerWidget {
       ),
     );
     if (choice?.id == null) return;
-    await ref.read(webClientProvider)!.batchTransactions(
-        'setAccount', selected.toList(),
-        accountId: choice!.id);
+    try {
+      await ref.read(webClientProvider)!.batchTransactions(
+          'setAccount', selected.toList(),
+          accountId: choice!.id, revisiones: revisiones);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
     bumpWebRefresh(ref);
     onDone();
   }
@@ -422,9 +446,9 @@ class _BatchBar extends ConsumerWidget {
     );
     if (ok != true) return;
     try {
-      await ref
-          .read(webClientProvider)!
-          .batchTransactions('delete', selected.toList());
+      await ref.read(webClientProvider)!.batchTransactions(
+          'delete', selected.toList(),
+          revisiones: revisiones);
       bumpWebRefresh(ref);
       onDone();
     } catch (e) {

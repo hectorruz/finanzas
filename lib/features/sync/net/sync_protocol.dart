@@ -14,13 +14,14 @@ class SyncProtocol {
   static const actualizar =
       'Actualiza Finanzas en ambos móviles para sincronizar.';
 
-  static const seleccionPath = '/sync/selection';
+  static const seleccionPath = '/sync/v2/selection';
+  static const acusePath = '/sync/v2/ack';
 
   /// El vinculado envía su changelog; el admin abre una sesión de revisión.
-  static const changelogPath = '/sync/changelog';
+  static const changelogPath = '/sync/v2/changelog';
 
   /// El vinculado sondea el estado de la sesión hasta que el admin confirma.
-  static String sessionPath(String id) => '/sync/session/$id';
+  static String sessionPath(String id) => '/sync/v2/session/$id';
 
   static const authHeader = 'authorization';
   static String bearer(String token) => 'Bearer $token';
@@ -59,23 +60,11 @@ Map<String, dynamic> encodeChangelogRequest({
       'changes': changes.map((c) => c.toJson()).toList(),
     };
 
-List<EntityChange> decodeChanges(dynamic raw) =>
-    (raw as List<dynamic>? ?? const [])
-        .map((e) => EntityChange.fromJson((e as Map).cast<String, dynamic>()))
-        .toList();
-
-Map<String, dynamic> encodeSessionResponse({
-  required SyncSessionStatus status,
-  List<EntityChange>? authoritative,
-  Map<String, dynamic>? settings,
-  DateTime? newWatermark,
-  Map<String, int>? summary,
-}) =>
-    {
-      'status': status.name,
-      if (summary != null) 'summary': summary,
-      if (authoritative != null)
-        'authoritative': authoritative.map((c) => c.toJson()).toList(),
-      if (settings != null) 'settings': settings,
-      if (newWatermark != null) 'newWatermark': newWatermark.toIso8601String(),
-    };
+List<EntityChange> decodeChanges(dynamic raw) => (raw as List).map((e) {
+      final fila = (e as Map).cast<String, dynamic>();
+      if (!SyncCollection.values.any((c) => c.name == fila['collection']) ||
+          (fila['uuid'] as String).isEmpty) {
+        throw const FormatException('Entidad de sincronización desconocida.');
+      }
+      return EntityChange.fromJson(fila);
+    }).toList();

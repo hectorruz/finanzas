@@ -57,104 +57,130 @@ class DataApi {
 
   static bool handles(String path) => path.startsWith('/api/');
 
+  String? _revision(HttpRequest req) => req.headers.value('x-revision');
+
   Future<void> handle(HttpRequest req) async {
     final path = req.uri.path;
     final method = req.method;
     try {
       // Cuentas
-      if (method == 'GET' && path == '/api/accounts') return _getAccounts(req);
+      if (method == 'GET' && path == '/api/accounts') {
+        return await _getAccounts(req);
+      }
       if (method == 'POST' && path == '/api/accounts') {
-        return _createAccount(req);
+        return await _createAccount(req);
       }
       final accId = _idFrom(path, '/api/accounts/');
-      if (accId != null && method == 'PUT') return _updateAccount(req, accId);
+      if (accId != null && method == 'PUT') {
+        return await _updateAccount(req, accId);
+      }
       if (accId != null && method == 'DELETE') {
-        return _deleteAccount(req, accId);
+        return await _deleteAccount(req, accId);
       }
 
       // Categorías
       if (method == 'GET' && path == '/api/categories') {
-        return _getCategories(req);
+        return await _getCategories(req);
       }
       if (method == 'POST' && path == '/api/categories') {
-        return _createCategory(req);
+        return await _createCategory(req);
       }
       final catId = _idFrom(path, '/api/categories/');
-      if (catId != null && method == 'PUT') return _updateCategory(req, catId);
+      if (catId != null && method == 'PUT') {
+        return await _updateCategory(req, catId);
+      }
       if (catId != null && method == 'DELETE') {
-        return _deleteCategory(req, catId);
+        return await _deleteCategory(req, catId);
       }
 
       // Movimientos
       if (method == 'GET' && path == '/api/transactions') {
-        return _getTransactions(req);
+        return await _getTransactions(req);
       }
       if (method == 'POST' && path == '/api/transactions/batch') {
-        return _batchTransactions(req);
+        return await _batchTransactions(req);
       }
       if (method == 'POST' && path == '/api/transactions') {
-        return _createTransaction(req);
+        return await _createTransaction(req);
       }
       final txId = _idFrom(path, '/api/transactions/');
-      if (txId != null && method == 'PUT') return _updateTransaction(req, txId);
+      if (txId != null && method == 'PUT') {
+        return await _updateTransaction(req, txId);
+      }
       if (txId != null && method == 'DELETE') {
-        return _deleteTransaction(req, txId);
+        return await _deleteTransaction(req, txId);
       }
 
       // Recurrentes
       if (method == 'GET' && path == '/api/recurring') {
-        return _getRecurring(req);
+        return await _getRecurring(req);
       }
       if (method == 'POST' && path == '/api/recurring') {
-        return _createRecurring(req);
+        return await _createRecurring(req);
       }
       final recId = _idFrom(path, '/api/recurring/');
-      if (recId != null && method == 'PUT') return _updateRecurring(req, recId);
+      if (recId != null && method == 'PUT') {
+        return await _updateRecurring(req, recId);
+      }
       if (recId != null && method == 'DELETE') {
-        return _deleteRecurring(req, recId);
+        return await _deleteRecurring(req, recId);
       }
 
       // Objetivos
-      if (method == 'GET' && path == '/api/goals') return _getGoals(req);
-      if (method == 'POST' && path == '/api/goals') return _createGoal(req);
+      if (method == 'GET' && path == '/api/goals') return await _getGoals(req);
+      if (method == 'POST' && path == '/api/goals') {
+        return await _createGoal(req);
+      }
       final goalId = _idFrom(path, '/api/goals/');
-      if (goalId != null && method == 'PUT') return _updateGoal(req, goalId);
-      if (goalId != null && method == 'DELETE') return _deleteGoal(req, goalId);
+      if (goalId != null && method == 'PUT') {
+        return await _updateGoal(req, goalId);
+      }
+      if (goalId != null && method == 'DELETE') {
+        return await _deleteGoal(req, goalId);
+      }
 
       // Tickets
-      if (method == 'GET' && path == '/api/receipts') return _getReceipts(req);
+      if (method == 'GET' && path == '/api/receipts') {
+        return await _getReceipts(req);
+      }
       if (method == 'GET' &&
           path.startsWith('/api/receipts/') &&
           path.endsWith('/image')) {
         final idStr = path.substring(
             '/api/receipts/'.length, path.length - '/image'.length);
         final id = int.tryParse(idStr);
-        if (id != null) return _getReceiptImage(req, id);
+        if (id != null) return await _getReceiptImage(req, id);
       }
       if (method == 'POST' && path == '/api/receipts') {
-        return _createReceipt(req);
+        return await _createReceipt(req);
       }
       final receiptId = _idFrom(path, '/api/receipts/');
       if (receiptId != null && method == 'DELETE') {
-        return _deleteReceipt(req, receiptId);
+        return await _deleteReceipt(req, receiptId);
       }
 
       // OCR (la foto la sube el navegador, la procesa el móvil con ML Kit)
-      if (method == 'POST' && path == '/api/ocr') return _ocr(req);
+      if (method == 'POST' && path == '/api/ocr') return await _ocr(req);
 
       // Informes descargables (el móvil genera el PDF/Excel con ReportService)
       if (method == 'POST' && path == '/api/report/pdf') {
-        return _report(req, pdf: true);
+        return await _report(req, pdf: true);
       }
       if (method == 'POST' && path == '/api/report/excel') {
-        return _report(req, pdf: false);
+        return await _report(req, pdf: false);
       }
 
       // Ajustes
-      if (method == 'GET' && path == '/api/settings') return _getSettings(req);
-      if (method == 'PUT' && path == '/api/settings') return _putSettings(req);
+      if (method == 'GET' && path == '/api/settings') {
+        return await _getSettings(req);
+      }
+      if (method == 'PUT' && path == '/api/settings') {
+        return await _putSettings(req);
+      }
 
       _json(req, 404, {'error': 'not_found'});
+    } on StateError catch (e) {
+      _json(req, 409, {'error': e.message});
     } catch (e) {
       _json(req, 500, {'error': '$e'});
     }
@@ -183,12 +209,12 @@ class DataApi {
     final existing = await _accounts.getById(id);
     if (existing == null) return _json(req, 404, {'error': 'no_account'});
     _ser.applyAccount(existing, await _readJson(req));
-    await _accounts.save(existing);
+    await _accounts.save(existing, revision: _revision(req));
     _json(req, 200, {'id': id});
   }
 
   Future<void> _deleteAccount(HttpRequest req, int id) async {
-    await _accounts.delete(id);
+    await _accounts.delete(id, revision: _revision(req));
     _json(req, 200, {'ok': true});
   }
 
@@ -215,12 +241,12 @@ class DataApi {
     final existing = await _categories.getById(id);
     if (existing == null) return _json(req, 404, {'error': 'no_category'});
     _ser.applyCategory(existing, await _readJson(req));
-    await _categories.save(existing);
+    await _categories.save(existing, revision: _revision(req));
     _json(req, 200, {'id': id});
   }
 
   Future<void> _deleteCategory(HttpRequest req, int id) async {
-    await _categories.delete(id);
+    await _categories.delete(id, revision: _revision(req));
     _json(req, 200, {'ok': true});
   }
 
@@ -256,12 +282,13 @@ class DataApi {
     final existing = await _transactions.getById(id);
     if (existing == null) return _json(req, 404, {'error': 'no_transaction'});
     _ser.applyTransaction(existing, await _readJson(req));
-    await _transactions.save(existing);
+    await _transactions.save(existing, revision: _revision(req));
     _json(req, 200, {'id': id});
   }
 
   Future<void> _deleteTransaction(HttpRequest req, int id) async {
-    await _transactions.delete(id); // soft-delete (tombstone)
+    await _transactions.delete(id,
+        revision: _revision(req)); // soft-delete (tombstone)
     _json(req, 200, {'ok': true});
   }
 
@@ -270,15 +297,17 @@ class DataApi {
     final body = await _readJson(req);
     final op = body['op'] as String? ?? '';
     final ids = _intList(body['ids']);
+    final revisiones = body['revisions'] as Map<String, dynamic>?;
     switch (op) {
       case 'setCategory':
-        await _transactions.bulkSetCategory(ids, body['categoryId'] as int?);
+        await _transactions.bulkSetCategory(ids, body['categoryId'] as int?,
+            revisiones: revisiones);
       case 'setAccount':
         final acc = body['accountId'] as int?;
         if (acc == null) return _json(req, 400, {'error': 'no_account'});
-        await _transactions.bulkSetAccount(ids, acc);
+        await _transactions.bulkSetAccount(ids, acc, revisiones: revisiones);
       case 'delete':
-        await _transactions.deleteMany(ids);
+        await _transactions.deleteMany(ids, revisiones: revisiones);
       default:
         return _json(req, 400, {'error': 'bad_op'});
     }
@@ -308,13 +337,13 @@ class DataApi {
     final existing = await _isar.recurringRules.get(id);
     if (existing == null) return _json(req, 404, {'error': 'no_recurring'});
     _ser.applyRecurring(existing, await _readJson(req));
-    await _recurring.save(existing);
+    await _recurring.save(existing, revision: _revision(req));
     await _recurring.materializeDue();
     _json(req, 200, {'id': id});
   }
 
   Future<void> _deleteRecurring(HttpRequest req, int id) async {
-    await _recurring.delete(id);
+    await _recurring.delete(id, revision: _revision(req));
     _json(req, 200, {'ok': true});
   }
 
@@ -339,12 +368,13 @@ class DataApi {
     if (existing == null) return _json(req, 404, {'error': 'no_goal'});
     final body = await _readJson(req);
     _ser.applyGoal(existing, body);
-    await _goals.save(existing, createAccount: body['createAccount'] == true);
+    await _goals.save(existing,
+        revision: _revision(req), createAccount: body['createAccount'] == true);
     _json(req, 200, {'id': id});
   }
 
   Future<void> _deleteGoal(HttpRequest req, int id) async {
-    await _goals.delete(id);
+    await _goals.delete(id, revision: _revision(req));
     _json(req, 200, {'ok': true});
   }
 
@@ -386,6 +416,7 @@ class DataApi {
           await persistReceiptImageBytes(base64Decode(b64), extension: ext);
     }
     final result = await _receiptSaver.save(
+      revision: _revision(req),
       existingReceiptId: body['existingReceiptId'] as int?,
       merchant: (body['merchant'] as String? ?? '').trim(),
       totalCents: body['totalCents'] as int? ?? 0,
@@ -405,6 +436,7 @@ class DataApi {
 
   Future<void> _deleteReceipt(HttpRequest req, int id) async {
     final receipt = await _receipts.getById(id);
+    await _receipts.delete(id, revision: _revision(req));
     if (receipt != null) {
       await deleteReceiptImage(receipt.imagePath);
       final withExpense = req.uri.queryParameters['expense'] == 'true';
@@ -412,7 +444,6 @@ class DataApi {
         await _transactions.delete(receipt.transactionId!);
       }
     }
-    await _receipts.delete(id);
     _json(req, 200, {'ok': true});
   }
 

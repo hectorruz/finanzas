@@ -6,7 +6,6 @@ import 'package:isar_community/isar.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../data/models/sync_peer.dart';
-import '../../../data/repositories/settings_repository.dart';
 import '../seleccion_sync.dart';
 import '../descarga_inicial.dart';
 import '../../../data/models/app_settings.dart';
@@ -14,35 +13,28 @@ import '../model/entity_change.dart';
 import '../model/sync_decisions.dart';
 import '../model/sync_plan.dart';
 import '../sync_engine.dart';
+import '../referencia_sync.dart';
+import '../../../data/almacen_local.dart';
 import 'data_api.dart';
 import 'sync_identity.dart';
 import 'sync_protocol.dart';
 
-/// Sesión de revisión abierta en el admin cuando un vinculado envía su changelog.
-/// Vive en memoria mientras dura el sync; el humano decide antes de aplicarla.
 class ReviewSession {
-  ReviewSession({
-    required this.id,
-    required this.peerId,
-    required this.peerName,
-    required this.since,
-    this.cortes,
-    required this.incoming,
-    required this.plan,
-  });
-
-  final String id;
-  final int peerId;
-  final String peerName;
-  final DateTime since;
-  final CortesSync? cortes;
+  ReviewSession(
+      this.par, this.solicitud, this.incoming, this.plan, this.version);
+  final SyncPeer par;
+  final JsonSync solicitud;
   final List<EntityChange> incoming;
   final SyncPlan plan;
-
+  final String version;
+  String get id => solicitud['sessionId'] as String;
+  int get peerId => par.id;
+  String get peerName => par.displayName;
+  bool get completa => solicitud['full'] == true;
+  SeleccionSync get seleccion =>
+      SeleccionSync((solicitud['excluded'] as List).cast<String>().toSet());
   SyncSessionStatus status = SyncSessionStatus.pending;
-  List<EntityChange>? authoritative;
-  Map<String, dynamic>? settings;
-  DateTime? newWatermark;
+  JsonSync? settings;
 }
 
 /// Servidor HTTP del admin en la LAN. Sirve el emparejamiento (por PIN) y el
@@ -57,6 +49,7 @@ class LanSyncServer {
     required this.pin,
     this.requirePin = true,
     this.onSession,
+    this.alCerrar,
     this.webRoot,
   })  : _isar = isar,
         _engine = engine,
@@ -79,6 +72,7 @@ class LanSyncServer {
 
   /// Se invoca cuando llega un changelog nuevo (para que la UI muestre "revisar").
   final void Function(ReviewSession)? onSession;
+  final void Function(int)? alCerrar;
 
   final Map<String, ReviewSession> _sessions = {};
   final _descargas = <String,
@@ -113,32 +107,85 @@ class LanSyncServer {
     _descargas.clear();
   }
 
-  /// El admin confirma la revisión: aplica la fusión de forma atómica y deja el
-  /// estado autoritativo listo para que el vinculado lo recoja.
-  Future<void> finalizeSession(
-      String sessionId, SyncDecisions decisions) async {
+  Future<void> finalizeSession(String sessionId, SyncDecisions decisions,
+      {ReviewSession? revisada}) async {
     final s = _sessions[sessionId];
-    if (s == null) return;
+    if (s == null ||
+        s.status != SyncSessionStatus.pending ||
+        (revisada != null && !identical(s, revisada))) {
+      throw StateError('La revisión ya no está vigente. Vuelve a abrirla.');
+    }
     await _finalize(s, decisions);
   }
 
+  /// Si se editó en el principal una fila revisada, la decisión anterior ya
+  /// no describe lo que se va a aprobar. Se vuelve a mostrar el plan completo.
   Future<void> _finalize(ReviewSession s, SyncDecisions decisions) async {
-    final ownChangelog =
-        await _engine.buildChangelog(s.since, cortes: s.cortes);
-    final result = await _engine.mergeAsAdmin(
-      incoming: s.incoming,
-      ownChangelog: ownChangelog,
-      plan: s.plan,
-      decisions: decisions,
-      newWatermark: DateTime.now(),
-      peerId: s.peerId,
-      seleccion: s.cortes?.seleccion ?? const SeleccionSync(),
-    );
+    final resultado = await _isar.writeTxn(() async {
+      final estado = await EstadoPar.leer(_isar, s.par);
+      if (!identical(s, _sessions[s.id]) ||
+          s.status != SyncSessionStatus.pending ||
+          estado.resultado != null ||
+          !_vigente(estado, s.solicitud)) {
+        throw StateError('Sesión obsoleta. Vuelve a sincronizar.');
+      }
+      final base = s.completa ? <String, dynamic>{} : estado.base;
+      final locales = await _engine.instantanea(s.seleccion);
+      final actuales = _revisar(s.par, s.solicitud, s.incoming, locales, base);
+      if (actuales.version != s.version) return (nueva: actuales, datos: null);
+      await _engine.fusionarEnTxn(s.plan, decisions);
+      final finales = await _engine.instantanea(s.seleccion);
+      final recibidas = s.incoming.map(claveSync).toSet();
+      final respuesta = <String, dynamic>{
+        'sessionId': s.id,
+        'request': huellaJson(s.solicitud),
+        'full': s.completa,
+        'reset': s.solicitud['reset'],
+        'adminExcluded': estado.excluidas,
+        'status': 'ready',
+        'authoritative': [
+          for (final c in finales)
+            if (recibidas.contains(claveSync(c)) || !coincide(base, c))
+              c.toJson()
+        ],
+        'settings': await _engine.ajustesEnTxn(s.seleccion),
+      };
+      estado.datos['resultado'] = respuesta;
+      await estado.guardar();
+      return (nueva: null, datos: respuesta);
+    });
+    final otra = resultado.nueva;
+    if (otra != null) {
+      _sessions[s.id] = otra;
+      onSession?.call(otra);
+      throw StateError(
+          'Han cambiado datos del principal. Vuelve a abrir la revisión.');
+    }
     s
-      ..authoritative = result.authoritative
-      ..settings = result.settings
-      ..newWatermark = result.newWatermark
-      ..status = SyncSessionStatus.ready;
+      ..status = SyncSessionStatus.ready
+      ..settings = resultado.datos!['settings'] as JsonSync;
+  }
+
+  bool _vigente(EstadoPar estado, JsonSync solicitud) =>
+      solicitud['generation'] == estado.generacion &&
+      solicitud['baseId'] == estado.confirmado &&
+      jsonEncode(solicitud['adminExcluded']) == jsonEncode(estado.excluidas);
+
+  ReviewSession _revisar(SyncPeer par, JsonSync cuerpo,
+      List<EntityChange> entrantes, List<EntityChange> locales, JsonSync base) {
+    final recibidas = entrantes.map(claveSync).toSet();
+    return ReviewSession(
+        par,
+        cuerpo,
+        entrantes,
+        compararConReferencia(entrantes, locales, base),
+        huellaJson(
+            huellas(locales.where((c) => recibidas.contains(claveSync(c))))));
+  }
+
+  void invalidarRevisiones() {
+    _sessions.clear();
+    _descargas.clear();
   }
 
   void rejectSession(String sessionId) {
@@ -168,14 +215,31 @@ class LanSyncServer {
         if (peer == null) return _json(req, 401, {'error': 'unauthorized'});
         if (DataApi.handles(path)) return await _dataApi.handle(req);
         if (req.method == 'GET' && path == SyncProtocol.seleccionPath) {
-          return _json(req, 200, {'excluded': await _exclusiones()});
+          final estado = await _isar.txn(() => EstadoPar.leer(_isar, peer));
+          final abierta = _sessions.values
+              .where((s) =>
+                  s.peerId == peer.id &&
+                  _vigente(estado, s.solicitud) &&
+                  s.status == SyncSessionStatus.pending)
+              .firstOrNull;
+          return _json(req, 200, {
+            'protocol': 2,
+            ...estado.oferta,
+            if (abierta != null && estado.resultado == null)
+              'pendingId': abierta.id
+          });
         }
         if (req.method == 'POST' && path == SyncProtocol.changelogPath) {
           return await _handleChangelog(req, peer);
         }
-        if (req.method == 'GET' && path.startsWith('/sync/session/')) {
-          return _handleSession(
-              req, path.substring('/sync/session/'.length), peer);
+        if (req.method == 'POST' && path == SyncProtocol.acusePath) {
+          return await _acuse(req, peer);
+        }
+        if (req.method == 'GET' && path.startsWith('/sync/v2/session/')) {
+          return await _handleSession(req, req.uri.pathSegments.last, peer);
+        }
+        if (path.startsWith('/sync/')) {
+          return _json(req, 426, {'error': SyncProtocol.actualizar});
         }
         return _json(req, 404, {'error': 'not_found'});
       }
@@ -183,6 +247,8 @@ class LanSyncServer {
       // Resto: assets estáticos de la webapp (sin token: es solo la UI; los
       // datos siempre van por la API con token).
       await _serveStatic(req);
+    } on StateError catch (e) {
+      _json(req, 409, {'error': e.message});
     } catch (e) {
       _json(req, 500, {'error': '$e'});
     }
@@ -192,7 +258,8 @@ class LanSyncServer {
     req.response.headers
       ..set('Access-Control-Allow-Origin', '*')
       ..set('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS')
-      ..set('Access-Control-Allow-Headers', 'authorization, content-type');
+      ..set('Access-Control-Allow-Headers',
+          'authorization, content-type, x-revision');
   }
 
   Future<void> _serveStatic(HttpRequest req) async {
@@ -318,84 +385,133 @@ class LanSyncServer {
     };
   }
 
-  Future<List<String>> _exclusiones() async =>
-      (await SettingsRepository(_isar).getOrCreate()).syncExclusions;
-
   Future<void> _handleChangelog(HttpRequest req, SyncPeer peer) async {
     final body = await _readJson(req);
-    final locales = await _exclusiones();
-    final solicitadas = (body['excluded'] as List?)?.cast<String>().toSet();
-    if (solicitadas == null &&
-        (locales.isNotEmpty || peer.syncPausedAt != null)) {
-      return _json(req, 409, {
-        'error': 'Actualiza la app del vinculado para sincronizar por opciones.'
-      });
+    if (body['protocol'] != 2) {
+      return _json(req, 426, {'error': SyncProtocol.actualizar});
     }
-    if (solicitadas != null && !solicitadas.containsAll(locales)) {
-      return _json(req, 409,
-          {'error': 'Ha cambiado la selección. Vuelve a sincronizar.'});
+    final id = body['sessionId'] as String;
+    if (!Uuid.isValidUUID(fromString: id) ||
+        body['deviceId'] != peer.deviceId ||
+        body['full'] is! bool ||
+        body['reset'] is! bool ||
+        (body['reset'] == true && body['full'] != true)) {
+      return _json(req, 400, {'error': 'Sesión inválida.'});
     }
-    final seleccion = SeleccionSync(solicitadas ?? const {});
-    final cortes = CortesSync(peer.watermark, peer.syncPausedAt, seleccion);
-    final incoming =
+    final solicitadas = (body['excluded'] as List).cast<String>().toSet();
+    final seleccion = SeleccionSync(solicitadas);
+    final entrantes =
         decodeChanges(body['changes']).map(seleccion.proyectar).toList();
-    if (incoming.any((c) => !seleccion.permite(c.collection.name))) {
-      return _json(req, 400, {'error': 'Se han recibido datos excluidos.'});
+    if (entrantes.any((c) => !seleccion.permite(c.collection.name)) ||
+        entrantes.map(claveSync).toSet().length != entrantes.length) {
+      return _json(req, 400,
+          {'error': 'Se han recibido registros excluidos o duplicados.'});
     }
-    final plan = await _engine.classifyIncoming(incoming, peer.watermark,
-        cortes: cortes);
-
-    final session = ReviewSession(
-      id: const Uuid().v4(),
-      peerId: peer.id,
-      peerName: peer.displayName,
-      since: peer.watermark,
-      cortes: cortes,
-      incoming: incoming,
-      plan: plan,
-    );
-    _sessions[session.id] = session;
-
-    if (plan.conflicts.isEmpty) {
-      // No hay nada que **decidir**: solo altas y/o actualizaciones limpias (o
-      // una consulta vacía de "¿qué hay nuevo?"). Se resuelve sola con las
-      // decisiones por defecto (aceptar todo lo entrante; ver
-      // `SyncEngine._resolveApproved`), así el vinculado recibe también los
-      // cambios propios del admin sin que nadie tenga que confirmar una sesión.
-      // Solo se pide revisión humana cuando hay un conflicto real (ambos lados
-      // tocaron la misma entidad desde el último watermark).
-      await _finalize(session, SyncDecisions());
-    } else {
-      onSession?.call(session);
-    }
-
-    _json(req, 200, {
-      'sessionId': session.id,
-      'status': session.status.name,
-      'summary': {
-        'new': plan.additions.length,
-        'updates': plan.cleanUpdates.length,
-        'conflicts': plan.conflicts.length,
-      },
+    final nueva = await _isar.writeTxn(() async {
+      final estado = await EstadoPar.leer(_isar, peer);
+      if (!_vigente(estado, body) ||
+          !solicitadas.containsAll(estado.excluidas) ||
+          (estado.confirmado == null && body['full'] != true) ||
+          id == estado.confirmado) {
+        throw StateError(
+            'La selección o la referencia ha cambiado. Vuelve a sincronizar.');
+      }
+      final pendiente = estado.resultado;
+      if (pendiente != null) {
+        if (pendiente['sessionId'] == id &&
+            pendiente['request'] == huellaJson(body)) {
+          return null;
+        }
+        if (body['replace'] != pendiente['sessionId'] || body['full'] != true) {
+          throw StateError('Sincronización pendiente de confirmación.');
+        }
+        // El otro móvil restauró o cambió la selección. Los datos fusionados
+        // siguen en la BD. La nueva comparación parte sin referencia común.
+        estado.datos.remove('resultado');
+        await estado.guardar();
+      }
+      final conocida = _sessions[id];
+      if (conocida != null) {
+        if (conocida.peerId != peer.id ||
+            huellaJson(conocida.solicitud) != huellaJson(body)) {
+          throw StateError('Sesión no válida.');
+        }
+        return null;
+      }
+      final abierta = _sessions.values
+          .where((s) =>
+              s.peerId == peer.id && s.status == SyncSessionStatus.pending)
+          .firstOrNull;
+      if (abierta != null &&
+          _vigente(estado, abierta.solicitud) &&
+          body['replace'] != abierta.id) {
+        throw StateError('Ya hay una revisión abierta con este móvil.');
+      }
+      final locales = await _engine.instantanea(seleccion);
+      final sesion = _revisar(peer, body, entrantes, locales,
+          body['full'] == true ? {} : estado.base);
+      _sessions.removeWhere((_, s) => s.peerId == peer.id);
+      _sessions[id] = sesion;
+      return sesion;
     });
+    if (nueva != null) {
+      alCerrar?.call(peer.id);
+      if (nueva.plan.conflicts.isEmpty) {
+        try {
+          await _finalize(nueva, SyncDecisions());
+        } catch (e) {
+          if (identical(_sessions[id], nueva)) {
+            _sessions.remove(id);
+            rethrow;
+          }
+          // Una revisión actualizada ya está visible en el principal.
+          if (_sessions[id] == null) rethrow;
+        }
+      } else {
+        onSession?.call(nueva);
+      }
+    }
+    _json(req, 200, {'sessionId': id});
   }
 
-  void _handleSession(HttpRequest req, String id, SyncPeer peer) {
-    final s = _sessions[id];
-    if (s == null || s.peerId != peer.id) {
-      return _json(req, 404, {'error': 'no_session'});
+  Future<void> _handleSession(HttpRequest req, String id, SyncPeer peer) async {
+    final estado = await _isar.txn(() => EstadoPar.leer(_isar, peer));
+    final resultado = estado.resultado;
+    if (resultado != null && resultado['sessionId'] == id) {
+      if (jsonEncode(resultado['adminExcluded']) !=
+          jsonEncode(estado.excluidas)) {
+        throw StateError('La selección ha cambiado.');
+      }
+      return _json(req, 200, resultado);
     }
-    _json(
-      req,
-      200,
-      encodeSessionResponse(
-        status: s.status,
-        authoritative:
-            s.status == SyncSessionStatus.ready ? s.authoritative : null,
-        settings: s.status == SyncSessionStatus.ready ? s.settings : null,
-        newWatermark: s.newWatermark,
-      ),
-    );
+    final s = _sessions[id];
+    if (s == null ||
+        s.peerId != peer.id ||
+        !_vigente(estado, s.solicitud) ||
+        s.status == SyncSessionStatus.ready) {
+      return _json(
+          req, 409, {'error': 'Sesión caducada. Vuelve a sincronizar.'});
+    }
+    _json(req, 200, {'sessionId': id, 'status': s.status.name});
+  }
+
+  Future<void> _acuse(HttpRequest req, SyncPeer peer) async {
+    final cuerpo = await _readJson(req);
+    final id = cuerpo['sessionId'] as String;
+    await _isar.writeTxn(() async {
+      final estado = await EstadoPar.leer(_isar, peer);
+      if (estado.confirmado == id) return;
+      final r = estado.resultado;
+      if (r == null || r['sessionId'] != id) {
+        throw StateError('Confirmación obsoleta.');
+      }
+      await estado.confirmar(
+          id,
+          decodeChanges(r['authoritative']),
+          (cuerpo['review'] as List).cast<String>().toSet(),
+          r['reset'] == true);
+    });
+    _json(req, 200, {'sessionId': id});
   }
 
   // --- Utilidades ---
@@ -412,10 +528,17 @@ class LanSyncServer {
       peer.watermark = DateTime.fromMillisecondsSinceEpoch(0);
       peer.syncPausedAt = null;
     }
-    if (!desdeCero || peer.pairToken.isEmpty) peer.pairToken = generatePairToken();
+    if (!desdeCero || peer.pairToken.isEmpty) {
+      peer.pairToken = generatePairToken();
+    }
     if (address != null) peer.lastAddress = address;
     final id = await _isar.syncPeers.put(peer);
     peer.id = id;
+    if (desdeCero) {
+      await AlmacenLocal(_isar).borrar(EstadoPar.clave(id));
+      _sessions.removeWhere((_, s) => s.peerId == id);
+      alCerrar?.call(id);
+    }
     return peer;
   }
 

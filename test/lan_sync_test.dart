@@ -1,3 +1,10 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:finanzas/core/db/migration_service.dart';
+import 'package:finanzas/data/models/sync_peer.dart';
+import 'package:finanzas/features/web/web_models.dart';
+import 'package:finanzas/features/web/web_api_client.dart';
+import 'package:finanzas/features/wear/wear_command_service.dart';
 import 'package:finanzas/data/models/account.dart';
 import 'package:finanzas/data/backup_service.dart';
 import 'package:finanzas/data/models/merchant_rule.dart';
@@ -400,7 +407,7 @@ void main() {
   test('rechaza peticiones de sync sin token válido', () async {
     final client = LanSyncClient(host: '127.0.0.1', port: port, token: 'malo');
     expect(
-      () => client.pushChangelog(deviceId: 'x', changes: const []),
+      () => client.enviar({'deviceId': 'x', 'changes': []}),
       throwsA(isA<LanSyncException>()
           .having((e) => e.statusCode, 'statusCode', 401)),
     );
@@ -453,10 +460,11 @@ void main() {
               confirmar: (antes, d) async {
                 if (motivo == 'cancelar') return false;
                 if (motivo == 'desconectar') await server.stop();
-                if (motivo.startsWith('editar'))
+                if (motivo.startsWith('editar')) {
                   await AccountRepository(
                           motivo == 'editar principal' ? adminDb : linkedDb)
                       .save(Account()..name = 'Nueva');
+                }
                 return true;
               }),
           throwsA(anything));
@@ -464,5 +472,281 @@ void main() {
       expect(await vinculado.savedAdminPeers(), isEmpty);
       expect(await BackupService(linkedDb).recuperar(), isNull);
     });
+  }
+  const host = '127.0.0.1';
+  Future<LinkedSyncService> vincular() async {
+    final servicio =
+        LinkedSyncService(linkedDb, linkedEngine, SettingsRepository(linkedDb));
+    await servicio.pair(host: host, port: port, pin: '123456');
+    return servicio;
+  }
+
+  Future<SyncOutcome> intercambio(LinkedSyncService servicio) => servicio.sync(
+      host: host,
+      port: port,
+      pollInterval: const Duration(milliseconds: 10),
+      timeout: const Duration(seconds: 4));
+
+  Future<ReviewSession> revision() async {
+    for (var i = 0; i < 200; i++) {
+      final sesion = server.debugSessions
+          .where((s) => s.status == SyncSessionStatus.pending)
+          .firstOrNull;
+      if (sesion != null) return sesion;
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+    throw StateError('No se abrió la revisión.');
+  }
+
+  Future<Account> prepararConflicto(LinkedSyncService servicio) async {
+    final cuenta = Account()..name = 'Cuenta';
+    await AccountRepository(linkedDb).save(cuenta);
+    await intercambio(servicio);
+    await AccountRepository(adminDb).save(
+        (await adminDb.accounts.where().findFirst())!..name = 'Principal');
+    await AccountRepository(linkedDb).save(cuenta..name = 'Vinculado');
+    return cuenta;
+  }
+
+  test(
+      'la revisión caduca ante una edición web y conserva el gasto de Wear y la edición posterior del vinculado',
+      () async {
+    final servicio = await vincular();
+    final cuenta = await prepararConflicto(servicio);
+    final resultado = intercambio(servicio);
+    final previa = await revision();
+    await expectLater(intercambio(servicio), throwsStateError);
+    final web = WebApiClient(baseUri: Uri.parse('http://$host:$port'));
+    addTearDown(web.close);
+    await web.pair(pin: '123456', deviceId: 'pc', displayName: 'Web');
+    final original = (await web.accounts()).single;
+    await web.updateAccount(
+        original.id, AccountDto(name: 'Escritorio', type: original.type));
+    final decisiones = SyncDecisions(
+        conflictChoices: {cuenta.uuid: ConflictChoice.keepRemote});
+    await expectLater(
+        server.finalizeSession(previa.id, decisiones, revisada: previa),
+        throwsStateError);
+    final vigente = await revision();
+    expect(vigente.plan.conflicts.single.local.data['name'], 'Escritorio');
+    await expectLater(
+        server.finalizeSession(previa.id, decisiones, revisada: previa),
+        throwsStateError);
+    await AccountRepository(linkedDb).save(cuenta..name = 'Posterior');
+    await WearCommandService(linkedDb).processEncodedCommands([
+      jsonEncode({
+        'version': 1,
+        'commandId': 'pago-1',
+        'op': 'create',
+        'transaction': {
+          'uuid': 'gasto-reloj',
+          'type': 'expense',
+          'concept': 'Café',
+          'amountCents': 245,
+          'date': DateTime(2026, 12, 10).toIso8601String(),
+          'accountUuid': cuenta.uuid
+        }
+      })
+    ]);
+    await server.finalizeSession(vigente.id, decisiones, revisada: vigente);
+    expect((await resultado).posteriores, isTrue);
+    expect((await linkedDb.accounts.where().findFirst())!.name, 'Posterior');
+    expect(
+        (await linkedDb.transactions.where().findFirst())!.uuid, 'gasto-reloj');
+    expect(await adminDb.transactions.count(), 0);
+    await intercambio(servicio);
+    expect((await adminDb.transactions.where().findFirst())!.amountCents, 245);
+    expect(await snapshot(adminEngine), await snapshot(linkedEngine));
+  });
+
+  test(
+      'si el principal decide otra versión y el vinculado vuelve a editar, se exige otra revisión',
+      () async {
+    final servicio = await vincular();
+    final cuenta = await prepararConflicto(servicio);
+    final resultado = intercambio(servicio);
+    final sesion = await revision();
+    await AccountRepository(linkedDb).save(cuenta..name = 'Posterior');
+    await server.finalizeSession(sesion.id, SyncDecisions());
+    expect((await resultado).posteriores, isTrue);
+    final segundo = intercambio(servicio);
+    final actual = await revision();
+    expect(actual.plan.conflicts.single.remote.data['name'], 'Posterior');
+    server.rejectSession(actual.id);
+    expect((await segundo).rejected, isTrue);
+    expect((await linkedDb.accounts.where().findFirst())!.name, 'Posterior');
+  });
+
+  test('el resultado guardado sobrevive al reinicio antes de entregarlo',
+      () async {
+    final servicio = await vincular();
+    final cuenta = await prepararConflicto(servicio);
+    final corte = LinkedSyncService(
+        linkedDb, linkedEngine, SettingsRepository(linkedDb),
+        crearCliente: (host, puerto, token) =>
+            _AntesDeLeer(host: host, port: puerto, token: token));
+    final fallo = expectLater(intercambio(corte), throwsStateError);
+    final sesion = await revision();
+    await server.finalizeSession(
+        sesion.id,
+        SyncDecisions(
+            conflictChoices: {cuenta.uuid: ConflictChoice.keepRemote}));
+    await fallo;
+    await server.stop();
+    await server.start(port: port);
+    final local = (await adminDb.accounts.where().findFirst())!;
+    await AccountRepository(adminDb).save(local..name = 'Después de decidir');
+    await intercambio(servicio);
+    expect(server.debugSessions, isEmpty);
+    expect((await adminDb.accounts.where().findFirst())!.name,
+        'Después de decidir');
+    await intercambio(servicio);
+    expect((await linkedDb.accounts.where().findFirst())!.name,
+        'Después de decidir');
+  });
+
+  test(
+      'cambiar la selección durante la revisión no aplica resultados obsoletos',
+      () async {
+    final servicio = await vincular();
+    await prepararConflicto(servicio);
+    final fallo = expectLater(intercambio(servicio), throwsStateError);
+    final sesion = await revision();
+    await SettingsRepository(linkedDb)
+        .update((s) => s.syncExclusions = ['account']);
+    await server.finalizeSession(sesion.id, SyncDecisions());
+    await fallo;
+    expect((await linkedDb.accounts.where().findFirst())!.name, 'Vinculado');
+    await intercambio(servicio);
+    expect((await adminDb.accounts.where().findFirst())!.name, 'Principal');
+    expect((await linkedDb.accounts.where().findFirst())!.name, 'Vinculado');
+  });
+
+  for (final despues in [false, true]) {
+    test(
+        'reintento tras perder la conexión ${despues ? "después" : "antes"} del acuse sin repetir la fusión',
+        () async {
+      final servicio = await vincular();
+      final cuenta = Account()..name = 'Cuenta';
+      await AccountRepository(linkedDb).save(cuenta);
+      await TransactionRepository(linkedDb).save(TransactionModel()
+        ..amountCents = 250
+        ..date = DateTime(2026)
+        ..concept = 'Pan'
+        ..accountId = cuenta.id);
+      final prueba = LinkedSyncService(
+          linkedDb, linkedEngine, SettingsRepository(linkedDb),
+          crearCliente: (host, puerto, token) =>
+              _Corte(host, puerto, token, despues));
+      await expectLater(intercambio(prueba), throwsStateError);
+      expect(await adminDb.transactions.count(), 1);
+      expect((await adminDb.syncPeers.where().findFirst())!.lastSyncAt != null,
+          despues);
+      await server.stop();
+      await server.start(port: port);
+      await AccountRepository(linkedDb).save(cuenta..name = 'Tras el corte');
+      await intercambio(servicio);
+      await intercambio(servicio);
+      expect(await adminDb.transactions.count(), 1);
+      expect(
+          (await adminDb.accounts.where().findFirst())!.name, 'Tras el corte');
+      expect(await snapshot(adminEngine), await snapshot(linkedEngine));
+    });
+  }
+
+  test(
+      'restaurar invalida la revisión, exige reconciliar manualmente y mantiene el vínculo',
+      () async {
+    final servicio = await vincular();
+    await prepararConflicto(servicio);
+    final pendiente =
+        expectLater(intercambio(servicio), throwsA(isA<LanSyncException>()));
+    final sesion = await revision();
+    final copias = BackupService(adminDb);
+    await copias.importJson(await copias.exportJson());
+    await expectLater(
+        server.finalizeSession(sesion.id, SyncDecisions()), throwsStateError);
+    await pendiente;
+    await expectLater(servicio.sync(host: host, port: port, automatica: true),
+        throwsStateError);
+    final siguiente = intercambio(servicio);
+    ReviewSession otra;
+    do {
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+      otra = await revision();
+    } while (otra.id == sesion.id);
+    expect(otra.completa, isTrue);
+    await server.finalizeSession(otra.id, SyncDecisions());
+    await siguiente;
+    await servicio.sync(host: host, port: port, automatica: true);
+    expect(await snapshot(adminEngine), await snapshot(linkedEngine));
+  });
+
+  test('pausar conserva la referencia aunque el reloj retroceda', () async {
+    final servicio = await vincular();
+    final cuenta = Account()..name = 'Inicial';
+    await AccountRepository(linkedDb).save(cuenta);
+    await intercambio(servicio);
+    final ajustes = SettingsRepository(linkedDb);
+    await ajustes.update((s) => s.syncExclusions = ['account']);
+    await linkedDb.writeTxn(() => linkedDb.accounts.put(cuenta
+      ..name = 'En pausa'
+      ..updatedAt = DateTime(1965)));
+    await intercambio(servicio);
+    expect((await adminDb.accounts.where().findFirst())!.name, 'Inicial');
+    await ajustes.update((s) => s.syncExclusions = []);
+    await intercambio(servicio);
+    expect((await adminDb.accounts.where().findFirst())!.name, 'En pausa');
+  });
+
+  test(
+      'migrar conserva el vínculo, bloquea v1 y revisa UUID divergentes desde el primer intercambio',
+      () async {
+    final servicio = await vincular();
+    final par = (await servicio.savedAdminPeers()).single;
+    await linkedDb.writeTxn(() async {
+      await linkedDb.syncPeers.put(par..watermark = DateTime(2030));
+      await linkedDb.settings
+          .put((await linkedDb.settings.get(0))!..dataVersion = 2);
+    });
+    await runMigrations(linkedDb);
+    await runMigrations(linkedDb);
+    expect((await servicio.savedAdminPeers()).single.pairToken, par.pairToken);
+    final res = await http.get(Uri.parse('http://$host:$port/sync/selection'),
+        headers: {'Authorization': 'Bearer ${par.pairToken}'});
+    expect(res.statusCode, 426);
+    for (final db in [adminDb, linkedDb]) {
+      await AccountRepository(db).save(Account()
+        ..uuid = 'comun'
+        ..name = db.name);
+    }
+    final resultado = intercambio(servicio);
+    final sesion = await revision();
+    expect(sesion.completa, isTrue);
+    expect(sesion.plan.conflicts.single.uuid, 'comun');
+    await server.finalizeSession(sesion.id, SyncDecisions());
+    await resultado;
+  });
+}
+
+class _Corte extends LanSyncClient {
+  _Corte(String host, int port, String token, this.despues)
+      : super(host: host, port: port, token: token);
+  final bool despues;
+  @override
+  Future<void> confirmar(String id, List<String> revisar) async {
+    if (despues) await super.confirmar(id, revisar);
+    throw StateError('Conexión interrumpida');
+  }
+}
+
+class _AntesDeLeer extends LanSyncClient {
+  _AntesDeLeer(
+      {required super.host, required super.port, required super.token});
+  @override
+  Future<Map<String, dynamic>> consultar(String id) async {
+    final datos = await super.consultar(id);
+    if (datos['status'] == 'ready') throw StateError('Conexión interrumpida');
+    return datos;
   }
 }

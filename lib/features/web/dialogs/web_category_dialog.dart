@@ -70,7 +70,8 @@ class _WebCategoryDialogState extends ConsumerState<WebCategoryDialog> {
     final client = ref.read(webClientProvider)!;
     try {
       if (widget.existing != null) {
-        await client.updateCategory(widget.existing!.id, dto);
+        await client.updateCategory(widget.existing!.id, dto,
+            revision: widget.existing!.revision);
       } else {
         await client.createCategory(dto);
       }
@@ -103,7 +104,14 @@ class _WebCategoryDialogState extends ConsumerState<WebCategoryDialog> {
       ),
     );
     if (ok != true) return;
-    await ref.read(webClientProvider)!.deleteCategory(e.id);
+    try {
+      await ref
+          .read(webClientProvider)!
+          .deleteCategory(e.id, revision: widget.existing?.revision);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+      return;
+    }
     bumpWebRefresh(ref);
     if (mounted) Navigator.pop(context);
   }
@@ -174,8 +182,8 @@ class _WebCategoryDialogState extends ConsumerState<WebCategoryDialog> {
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(_error!,
-                      style:
-                          TextStyle(color: Theme.of(context).colorScheme.error)),
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error)),
                 ),
               const SizedBox(height: 20),
               Row(

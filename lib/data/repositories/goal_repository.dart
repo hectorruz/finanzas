@@ -3,6 +3,7 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../revision_registro.dart';
 import '../models/goal.dart';
 import '../models/account.dart';
 import 'account_repository.dart';
@@ -32,9 +33,10 @@ class GoalRepository {
   Stream<List<Goal>> watchAll() =>
       _isar.goals.watchLazy(fireImmediately: true).asyncMap((_) => all());
 
-  Future<int> save(Goal goal, {bool createAccount = false}) {
+  Future<int> save(Goal goal, {bool createAccount = false, String? revision}) {
     return _isar.writeTxn(() async {
       final previous = await _isar.goals.get(goal.id);
+      comprobarRevision(previous, revision);
       if (previous?.deletedAt != null) throw StateError('Objetivo eliminado');
       goal.savingsAccountUuid = previous?.savingsAccountUuid;
       if (createAccount && goal.savingsAccountUuid == null) {
@@ -55,9 +57,10 @@ class GoalRepository {
   }
 
   /// Borrado lógico (tombstone) para que se propague en la sincronización.
-  Future<void> delete(int id) {
+  Future<void> delete(int id, {String? revision}) {
     return _isar.writeTxn(() async {
       final g = await _isar.goals.get(id);
+      comprobarRevision(g, revision);
       if (g == null) return;
       stampForDelete(g);
       await _isar.goals.put(g);

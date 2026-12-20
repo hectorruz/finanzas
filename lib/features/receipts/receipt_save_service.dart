@@ -23,16 +23,19 @@ class ReceiptSaveResult {
 /// persistido y pasa la ruta (o cadena vacía).
 class ReceiptSaveService {
   ReceiptSaveService(Isar isar)
-      : _receipts = ReceiptRepository(isar),
+      : _isar = isar,
+        _receipts = ReceiptRepository(isar),
         _transactions = TransactionRepository(isar),
         _merchantRules = MerchantRuleRepository(isar);
 
+  final Isar _isar;
   final ReceiptRepository _receipts;
   final TransactionRepository _transactions;
   final MerchantRuleRepository _merchantRules;
 
   Future<ReceiptSaveResult> save({
     int? existingReceiptId,
+    String? revision,
     required String merchant,
     required int totalCents,
     required DateTime date,
@@ -43,59 +46,64 @@ class ReceiptSaveService {
     String imagePath = '',
     bool updateImage = true,
   }) async {
-    final receipt = existingReceiptId != null
-        ? (await _receipts.getById(existingReceiptId)) ?? Receipt()
-        : Receipt();
-    if (updateImage) receipt.imagePath = imagePath;
-    receipt
-      ..merchant = merchant
-      ..totalCents = totalCents
-      ..date = date
-      ..rawText = rawText
-      ..categoryId = categoryId
-      ..accountId = accountId;
-    final receiptId = await _receipts.save(receipt);
+    final resultado = await _isar.writeTxn(() async {
+      final receipt = existingReceiptId != null
+          ? (await _receipts.getById(existingReceiptId)) ?? Receipt()
+          : Receipt();
+      if (updateImage) receipt.imagePath = imagePath;
+      receipt
+        ..merchant = merchant
+        ..totalCents = totalCents
+        ..date = date
+        ..rawText = rawText
+        ..categoryId = categoryId
+        ..accountId = accountId;
+      final receiptId =
+          await _receipts.guardarEnTxn(receipt, revision: revision);
 
-    // Crea o sincroniza el gasto vinculado.
-    var transactionId = receipt.transactionId;
-    if (transactionId != null) {
-      final txn = await _transactions.getById(transactionId);
-      if (txn != null) {
-        txn
+      // Crea o sincroniza el gasto vinculado.
+      var transactionId = receipt.transactionId;
+      if (transactionId != null) {
+        final txn = await _transactions.getById(transactionId);
+        if (txn != null) {
+          txn
+            ..type = TransactionType.expense
+            ..amountCents = totalCents
+            ..concept = merchant
+            ..date = date
+            ..categoryId = categoryId
+            ..accountId = accountId ?? txn.accountId
+            ..receiptId = receiptId;
+          await _transactions.guardarEnTxn(txn);
+        } else {
+          transactionId = null; // el gasto vinculado ya no existe
+        }
+      } else if (createExpense && accountId != null) {
+        final txn = TransactionModel()
           ..type = TransactionType.expense
           ..amountCents = totalCents
           ..concept = merchant
           ..date = date
+          ..accountId = accountId
           ..categoryId = categoryId
-          ..accountId = accountId ?? txn.accountId
           ..receiptId = receiptId;
-        await _transactions.save(txn);
-      } else {
-        transactionId = null; // el gasto vinculado ya no existe
+        transactionId = await _transactions.guardarEnTxn(txn);
       }
-    } else if (createExpense && accountId != null) {
-      final txn = TransactionModel()
-        ..type = TransactionType.expense
-        ..amountCents = totalCents
-        ..concept = merchant
-        ..date = date
-        ..accountId = accountId
-        ..categoryId = categoryId
-        ..receiptId = receiptId;
-      transactionId = await _transactions.save(txn);
-    }
 
-    // Enlace inverso en el ticket si cambió.
-    if (receipt.transactionId != transactionId) {
-      receipt.transactionId = transactionId;
-      await _receipts.save(receipt);
-    }
+      // Enlace inverso en el ticket si cambió.
+      if (receipt.transactionId != transactionId) {
+        receipt.transactionId = transactionId;
+        await _receipts.guardarEnTxn(receipt);
+      }
+
+      return ReceiptSaveResult(receiptId, transactionId);
+    });
 
     // Memoria de correcciones: comercio → categoría.
     if (merchant.trim().isNotEmpty && categoryId != null) {
       await _merchantRules.remember(merchant.trim(), categoryId);
     }
 
-    return ReceiptSaveResult(receiptId, transactionId);
+    return resultado;
   }
 }

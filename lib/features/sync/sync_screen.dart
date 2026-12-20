@@ -264,10 +264,13 @@ class _LinkedDevicesSection extends ConsumerWidget {
             child: ListTile(
               leading: const Icon(Icons.smartphone),
               title: Text(peer.displayName),
-              subtitle: Text(peer.lastSyncAt == null
-                  ? 'Aún no ha sincronizado'
-                  : 'Último sync: '
-                      '${DateFormat('d MMM, HH:mm', 'es_ES').format(peer.lastSyncAt!)}'),
+              subtitle: Text(ref
+                      .watch(estadoGuardadoProvider(peer.id))
+                      .valueOrNull ??
+                  (peer.lastSyncAt == null
+                      ? 'Aún no ha sincronizado'
+                      : 'Último sync: '
+                          '${DateFormat('d MMM, HH:mm', 'es_ES').format(peer.lastSyncAt!)}')),
               trailing: IconButton(
                 icon: const Icon(Icons.link_off),
                 tooltip: 'Olvidar (revoca su acceso)',
@@ -509,9 +512,11 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
       final ajustes = outcome.ajustesRecibidos ? ' Ajustes actualizados.' : '';
       setState(() => _status = outcome.rejected
           ? 'El principal rechazó la sincronización.'
-          : 'Sincronizado. ${outcome.applied} registros al día.$ajustes');
+          : outcome.posteriores
+              ? 'Cambios posteriores pendientes. Vuelve a sincronizar.'
+              : 'Sincronizado. ${outcome.applied} registros al día.$ajustes');
     } catch (e) {
-      setState(() => _status = 'Error al sincronizar: $e');
+      if (mounted) setState(() => _status = 'Sincronización pendiente. $e');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -519,6 +524,7 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
 
   @override
   Widget build(BuildContext context) {
+    final aviso = ref.watch(estadoSincronizacionProvider) ?? _status;
     final saved = ref.watch(savedAdminPeersProvider).valueOrNull ?? const [];
 
     if (!_autoSelected && !_paired && saved.isNotEmpty) {
@@ -548,7 +554,12 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
               child: ListTile(
                 leading: const Icon(Icons.smartphone),
                 title: Text(peer.displayName),
-                subtitle: Text(peer.lastAddress),
+                subtitle: Text([
+                  peer.lastAddress,
+                  if (ref.watch(estadoGuardadoProvider(peer.id)).valueOrNull
+                      case final String aviso)
+                    aviso
+                ].join(' · ')),
                 onTap: _busy ? null : () => _selectSaved(peer),
                 trailing: IconButton(
                   icon: const Icon(Icons.delete_outline),
@@ -652,10 +663,10 @@ class _ClientPanelState extends ConsumerState<_ClientPanel> {
             label: Text(_wipeOnPair ? 'Borrar y emparejar' : 'Emparejar'),
           ),
         ],
-        if (_status != null)
+        if (aviso != null)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text(_status!),
+            child: Text(aviso),
           ),
       ],
     );

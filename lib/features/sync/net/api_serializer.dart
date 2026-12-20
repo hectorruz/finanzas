@@ -1,3 +1,4 @@
+import '../../../data/revision_registro.dart';
 import '../../../data/models/account.dart';
 import '../../../data/models/app_settings.dart';
 import '../../../data/models/category.dart';
@@ -21,6 +22,7 @@ class ApiSerializer {
 
   Map<String, dynamic> account(Account a, int balanceCents) => {
         'id': a.id,
+        'revision': revisionRegistro(a),
         'uuid': a.uuid,
         'name': a.name,
         'type': a.type.name,
@@ -89,6 +91,7 @@ class ApiSerializer {
 
   Map<String, dynamic> category(Category c) => {
         'id': c.id,
+        'revision': revisionRegistro(c),
         'name': c.name,
         'kind': c.kind.name,
         'iconName': c.iconName,
@@ -114,6 +117,7 @@ class ApiSerializer {
 
   Map<String, dynamic> transaction(TransactionModel t) => {
         'id': t.id,
+        'revision': revisionRegistro(t),
         'type': t.type.name,
         'amountCents': t.amountCents,
         'concept': t.concept,
@@ -148,6 +152,7 @@ class ApiSerializer {
 
   Map<String, dynamic> recurring(RecurringRule r) => {
         'id': r.id,
+        'revision': revisionRegistro(r),
         'name': r.name,
         'type': r.type.name,
         'amountCents': r.amountCents,
@@ -197,6 +202,7 @@ class ApiSerializer {
 
   Map<String, dynamic> goal(Goal g) => {
         'id': g.id,
+        'revision': revisionRegistro(g),
         'name': g.name,
         'targetCents': g.targetCents,
         'currentCents': g.currentCents,
@@ -229,6 +235,7 @@ class ApiSerializer {
 
   Map<String, dynamic> receipt(Receipt r) => {
         'id': r.id,
+        'revision': revisionRegistro(r),
         'merchant': r.merchant,
         'totalCents': r.totalCents,
         'date': r.date.toIso8601String(),
@@ -258,8 +265,9 @@ class ApiSerializer {
   /// Aplica solo las claves presentes (patch parcial).
   void applySettings(AppSettings t, Map<String, dynamic> m) {
     if (m.containsKey('themeMode')) t.themeMode = m['themeMode'] as String;
-    if (m.containsKey('dynamicColor'))
+    if (m.containsKey('dynamicColor')) {
       t.dynamicColor = m['dynamicColor'] as bool;
+    }
     if (m.containsKey('amoled')) t.amoled = m['amoled'] as bool;
     if (m.containsKey('seedColorValue')) {
       t.seedColorValue = m['seedColorValue'] as int;

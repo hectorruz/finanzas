@@ -6,6 +6,7 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../data/models/sync_peer.dart';
+import '../../data/models/bloque_local.dart';
 import '../../data/backup_service.dart';
 import '../../data/models/app_settings.dart';
 import 'descarga_inicial.dart';
@@ -18,6 +19,10 @@ import 'net/lan_sync_server.dart';
 import 'net/sync_foreground_service.dart';
 import 'net/sync_identity.dart';
 import 'net/sync_protocol.dart';
+import '../../data/almacen_local.dart';
+import 'sesion_vinculada.dart';
+import 'referencia_sync.dart';
+export 'sesion_vinculada.dart' show SyncOutcome;
 import 'net/webapp_assets.dart';
 import 'seleccion_sync.dart';
 import 'sync_engine.dart';
@@ -101,6 +106,8 @@ class SyncServerController extends StateNotifier<SyncServerState> {
         pin: pin,
         requirePin: requirePin,
         onSession: _onSession,
+        alCerrar: (id) => state = state.copyWith(
+            pending: state.pending.where((s) => s.peerId != id).toList()),
         webRoot: webRoot,
       );
       final desiredPort =
@@ -163,6 +170,9 @@ class SyncServerController extends StateNotifier<SyncServerState> {
           .remoteIsAdminEqualTo(false)
           .idProperty()
           .findAll();
+      for (final id in ids) {
+        await AlmacenLocal(_isar).borrar(EstadoPar.clave(id));
+      }
       await _isar.syncPeers.deleteAll(ids);
     });
   }
@@ -170,12 +180,20 @@ class SyncServerController extends StateNotifier<SyncServerState> {
   String _addressFor(List<String> ips, int port) =>
       ips.isNotEmpty ? 'http://${ips.first}:$port' : 'Puerto $port';
 
+  void invalidarRevisiones() {
+    _server?.invalidarRevisiones();
+    state = state.copyWith(pending: const []);
+  }
+
   void _onSession(ReviewSession s) {
-    state = state.copyWith(pending: [...state.pending, s]);
+    state = state.copyWith(
+        pending: [...state.pending.where((e) => e.peerId != s.peerId), s]);
   }
 
   Future<void> finalizeSession(ReviewSession s, SyncDecisions decisions) async {
-    await _server?.finalizeSession(s.id, decisions);
+    final servidor = _server;
+    if (servidor == null) throw StateError('Servidor detenido.');
+    await servidor.finalizeSession(s.id, decisions, revisada: s);
     _drop(s);
   }
 
@@ -187,7 +205,10 @@ class SyncServerController extends StateNotifier<SyncServerState> {
   /// Revoca el acceso de un dispositivo vinculado (borra su token: su próxima
   /// petición recibirá 401 y tendrá que volver a emparejarse con el PIN).
   Future<void> forgetLinkedPeer(int peerId) async {
-    await _isar.writeTxn(() => _isar.syncPeers.delete(peerId));
+    await _isar.writeTxn(() async {
+      await AlmacenLocal(_isar).borrar(EstadoPar.clave(peerId));
+      await _isar.syncPeers.delete(peerId);
+    });
   }
 
   void _drop(ReviewSession s) {
@@ -225,17 +246,30 @@ final linkedPeersProvider = StreamProvider<List<SyncPeer>>((ref) {
 
 // ===================== Lado VINCULADO: cliente =====================
 
-/// Resultado de un sync desde el vinculado.
-class SyncOutcome {
-  SyncOutcome({
-    required this.applied,
-    required this.rejected,
-    this.ajustesRecibidos = false,
-  });
-  final int applied;
-  final bool rejected;
-  final bool ajustesRecibidos;
-}
+/// Al reabrir la pantalla el estado no depende de la última petición HTTP.
+final estadoGuardadoProvider =
+    StreamProvider.autoDispose.family<String?, int>((ref, id) {
+  final db = ref.watch(isarProvider);
+  return db.bloquesLocales
+      .watchLazy(fireImmediately: true)
+      .asyncMap((_) => db.txn(() async {
+            final par = await db.syncPeers.get(id);
+            if (par == null) return null;
+            final estado = await EstadoPar.leer(db, par);
+            if (estado.resultado != null ||
+                estado.envio != null ||
+                estado.acuse != null) {
+              return 'Sincronización pendiente';
+            }
+            if (estado.requiereManual) return 'Requiere revisión';
+            if (estado.datos['posteriores'] == true) {
+              return 'Cambios posteriores pendientes';
+            }
+            return null;
+          }));
+});
+
+final estadoSincronizacionProvider = StateProvider<String?>((ref) => null);
 
 /// Orquesta el sync desde el dispositivo vinculado: empareja (si hace falta),
 /// envía su changelog, espera la decisión del admin y reconcilia su BD.
@@ -244,6 +278,8 @@ class LinkedSyncService {
     this._isar,
     this._engine,
     this._settings, {
+    this.informar,
+    this.crearCliente,
     AppLockService? bloqueo,
     Future<void> Function(SettingsRepository)? actualizarLector,
   })  : _bloqueo = bloqueo,
@@ -251,6 +287,9 @@ class LinkedSyncService {
   final Isar _isar;
   final SyncEngine _engine;
   final SettingsRepository _settings;
+  static final _activas = <(String, int)>{};
+  final void Function(String?)? informar;
+  final LanSyncClient Function(String, int, String)? crearCliente;
   final AppLockService? _bloqueo;
   final Future<void> Function(SettingsRepository)? _actualizarLector;
 
@@ -315,6 +354,7 @@ class LinkedSyncService {
   Future<SyncOutcome> sync({
     required String host,
     required int port,
+    bool automatica = false,
     Duration timeout = const Duration(minutes: 5),
     Duration pollInterval = const Duration(milliseconds: 500),
   }) async {
@@ -330,53 +370,39 @@ class LinkedSyncService {
       throw StateError('No emparejado: empareja primero con el admin.');
     }
 
-    final client = LanSyncClient(host: host, port: port, token: peer.pairToken);
+    final clave = (_isar.name, peer.id);
+    if (!_activas.add(clave)) {
+      throw StateError('Ya hay una sincronización con este dispositivo.');
+    }
     try {
-      final seleccion = SeleccionSync({
-        ...(await _settings.getOrCreate()).syncExclusions,
-        ...await client.exclusiones(),
-      });
-      final cortes = CortesSync(peer.watermark, peer.syncPausedAt, seleccion);
-      final changes =
-          await _engine.buildChangelog(peer.watermark, cortes: cortes);
-      final pushed = await client.pushChangelog(
-          deviceId: identity.deviceId,
-          changes: changes,
-          excluidas: seleccion.excluidas);
-
-      final deadline = DateTime.now().add(timeout);
-      while (DateTime.now().isBefore(deadline)) {
-        final session = await client.pollSession(pushed.sessionId);
-        if (session.status == SyncSessionStatus.rejected) {
-          return SyncOutcome(applied: 0, rejected: true);
+      final cliente = crearCliente?.call(host, port, peer.pairToken) ??
+          LanSyncClient(host: host, port: port, token: peer.pairToken);
+      try {
+        informar?.call('Sincronización pendiente');
+        final sesion = SesionVinculada(_isar, _engine, peer, cliente, informar);
+        final resultado = await sesion.ejecutar(
+            identity.deviceId,
+            automatica,
+            timeout,
+            pollInterval,
+            () async => await _bloqueo?.isDeviceSupported() ?? false);
+        if (resultado.ajustesRecibidos) {
+          await _actualizarLector?.call(_settings);
         }
-        if (session.status == SyncSessionStatus.ready) {
-          final auth = session.authoritative ?? const [];
-          final ajustes = session.settings;
-          final admiteBloqueo = ajustes?['appLockEnabled'] == true &&
-              (await _bloqueo?.isDeviceSupported() ?? false);
-          final aplicado = await _engine.reconcileAsLinked(
-            auth,
-            newWatermark: session.newWatermark ?? DateTime.now(),
-            peerId: peer.id,
-            settings: ajustes,
-            seleccion: seleccion,
-            admiteBloqueo: admiteBloqueo,
-          );
-          final ajustesRecibidos =
-              aplicado && ajustes != null && ajustes.isNotEmpty;
-          if (ajustesRecibidos) await _actualizarLector?.call(_settings);
-          return SyncOutcome(
-            applied: aplicado ? auth.length : 0,
-            rejected: false,
-            ajustesRecibidos: ajustesRecibidos,
-          );
-        }
-        await Future<void>.delayed(pollInterval);
+        informar?.call(resultado.posteriores
+            ? 'Cambios posteriores pendientes'
+            : resultado.rejected
+                ? 'El principal rechazó la sincronización.'
+                : null);
+        return resultado;
+      } finally {
+        cliente.close();
       }
-      throw TimeoutException('El admin no confirmó a tiempo.');
+    } catch (e) {
+      informar?.call('Sincronización pendiente. $e');
+      rethrow;
     } finally {
-      client.close();
+      _activas.remove(clave);
     }
   }
 
@@ -388,14 +414,13 @@ class LinkedSyncService {
   /// Olvida un admin guardado (borra el token local; para volver a sincronizar
   /// con él hará falta emparejarse de nuevo con su PIN).
   Future<void> forgetAdmin(int peerId) async {
-    await _isar.writeTxn(() => _isar.syncPeers.delete(peerId));
+    await _isar.writeTxn(() async {
+      await AlmacenLocal(_isar).borrar(EstadoPar.clave(peerId));
+      await _isar.syncPeers.delete(peerId);
+    });
   }
 
-  /// Intenta sincronizar con todos los admins guardados sin molestar: pensado
-  /// para lanzarse solo al abrir/reanudar la app, para que el vinculado no
-  /// tenga que entrar a propósito a la pantalla de sync cada vez. Cualquier
-  /// error (el admin no está en la misma red ahora mismo, timeout, etc.) se
-  /// silencia — el usuario siempre puede sincronizar a mano si hace falta.
+  /// Los fallos del intento en segundo plano quedan visibles en la pantalla.
   Future<void> tryBackgroundSyncAll() async {
     for (final peer in await savedAdminPeers()) {
       final parts = peer.lastAddress.split(':');
@@ -404,13 +429,14 @@ class LinkedSyncService {
       if (port == null) continue;
       try {
         await sync(
+          automatica: true,
           host: parts[0],
           port: port,
           timeout: const Duration(seconds: 8),
           pollInterval: const Duration(milliseconds: 300),
         );
-      } catch (_) {
-        // Silencioso a propósito: ver doc del método.
+      } catch (e) {
+        informar?.call('Sincronización pendiente. $e');
       }
     }
   }
@@ -440,6 +466,8 @@ final linkedSyncServiceProvider = Provider<LinkedSyncService>((ref) {
     ref.watch(isarProvider),
     ref.watch(syncEngineProvider),
     ref.watch(settingsRepositoryProvider),
+    informar: (texto) =>
+        ref.read(estadoSincronizacionProvider.notifier).state = texto,
     bloqueo: ref.watch(appLockServiceProvider),
     actualizarLector: syncPaymentReaderToNative,
   );

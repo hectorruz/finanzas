@@ -158,7 +158,8 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
     final client = ref.read(webClientProvider)!;
     try {
       if (widget.existing != null) {
-        await client.updateAccount(widget.existing!.id, dto);
+        await client.updateAccount(widget.existing!.id, dto,
+            revision: widget.existing!.revision);
       } else {
         await client.createAccount(dto);
       }
@@ -193,7 +194,14 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
       ),
     );
     if (ok != true) return;
-    await ref.read(webClientProvider)!.deleteAccount(e.id);
+    try {
+      await ref
+          .read(webClientProvider)!
+          .deleteAccount(e.id, revision: widget.existing?.revision);
+    } catch (e) {
+      if (mounted) setState(() => _error = '$e');
+      return;
+    }
     bumpWebRefresh(ref);
     if (mounted) Navigator.pop(context);
   }

@@ -50,6 +50,56 @@ void main() {
         token: token,
       );
 
+  test(
+      'una edición web desactualizada no pisa el móvil aunque coincida la fecha',
+      () async {
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    final original = (await c.accounts()).single;
+    expect(original.revision, isNotNull);
+    final cuenta = await db.accounts.get(accountId);
+    await db
+        .writeTxn(() => db.accounts.put(cuenta!..name = 'Cambio sincronizado'));
+    final conflicto = throwsA(
+        isA<WebApiException>().having((e) => e.statusCode, 'estado', 409));
+    await expectLater(
+        c.updateAccount(accountId, AccountDto(name: 'Anterior'),
+            revision: original.revision),
+        conflicto);
+    await expectLater(
+        c.deleteAccount(accountId, revision: original.revision), conflicto);
+    expect((await c.accounts()).single.name, 'Cambio sincronizado');
+    await c.updateAccount(accountId, AccountDto(name: 'Revisada'),
+        revision: (await c.accounts()).single.revision);
+    expect((await c.accounts()).single.name, 'Revisada');
+  });
+
+  test(
+      'si cambia el último movimiento de un lote web se revierte el lote entero',
+      () async {
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    for (final nombre in ['A', 'B']) {
+      await c.createTransaction(TransactionDto(
+          type: TransactionType.expense,
+          amountCents: 100,
+          concept: nombre,
+          date: DateTime(2026),
+          accountId: accountId));
+    }
+    final filas = await c.transactions();
+    final segunda = await db.transactions.get(filas.last.id!);
+    await db.writeTxn(() => db.transactions.put(segunda!..amountCents = 200));
+    await expectLater(
+        c.batchTransactions('delete', filas.map((f) => f.id!).toList(),
+            revisiones: {for (final f in filas) '${f.id}': f.revision!}),
+        throwsA(
+            isA<WebApiException>().having((e) => e.statusCode, 'estado', 409)));
+    expect(await c.transactions(), hasLength(2));
+  });
+
   test('emparejar y operar con la API (listar, crear, borrar)', () async {
     final c = client();
     await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');

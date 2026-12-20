@@ -219,6 +219,12 @@ Al restaurar desde un archivo, Drive o Nextcloud, compara los recuentos antes de
 
 Al borrar y emparejar, se descarga y valida primero el contenido del principal. Puedes comparar las cantidades y cancelar. Se conserva un respaldo local con la memoria de comercios.
 
+### Sincronización después de actualizar
+
+Actualiza ambos móviles. Se mantiene el emparejamiento y la primera sincronización compara todos los datos seleccionados. Si los dos móviles han editado un registro, el principal te pide elegir. Si la conexión se corta, vuelve a sincronizar para retomar la sesión. Los cambios hechos durante la revisión, incluidos los gastos de Wear, quedan pendientes para el siguiente intercambio.
+
+Después de restaurar, sincroniza una vez a mano para reactivar los intentos automáticos. Si un formulario web quedó desactualizado, actualiza la lista y revisa los cambios antes de guardar.
+
 ## 📚 Más documentación
 
 - **[CLAUDE.md](CLAUDE.md)** — guía técnica larga: decisiones de diseño, detalles de cada

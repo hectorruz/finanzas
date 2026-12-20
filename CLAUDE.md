@@ -326,39 +326,42 @@ antes de sincronizar, ambos generan por tanto el mismo movimiento lógico y la
 fusión conserva una sola copia. `materializeDue()` comprueba además ese UUID
 antes de insertar para mantener la idempotencia ante llamadas solapadas.
 
-Motor (fase 2, `sync_engine.dart`, sin red): `SyncCodec` traduce las FKs int
-locales a uuids y de vuelta; `classifyChanges` reparte lo entrante en
-nuevos / actualizaciones limpias / conflictos; `mergeAsAdmin` aplica las
-decisiones de forma **atómica** (dos fases para resolver FKs hacia adelante; el
-watermark del par solo avanza dentro de la misma `writeTxn`) y devuelve el estado
-autoritativo; `reconcileAsLinked` lo adopta y revierte lo denegado (una alta
-denegada se materializa como tombstone en ambos). `SyncPeer` guarda el par y su
-watermark; `AppSettings.syncDeviceId/syncIsAdmin/syncDeviceName` son locales (no
-se sincronizan ni se respaldan).
+**Protocolo móvil v2**. La migración local v3 conserva cada `SyncPeer` y
+retira los cortes por fecha de v1. El primer intercambio compara todo lo
+seleccionado y pide revisión si un mismo UUID tiene dos contenidos distintos.
+Las utilidades de v1 para pruebas de convergencia no intervienen en el tráfico.
+La API del navegador sigue en `/api/*` y Wear sigue en su protocolo v1.
 
-Transporte (fase 3, `lib/features/sync/net/`): el admin levanta un servidor HTTP
-con `dart:io` `HttpServer` (`LanSyncServer`); el vinculado es cliente `http`
-(`LanSyncClient`). Emparejamiento por PIN de 6 dígitos (`POST /pair`, sin token)
-que devuelve un token; **toda otra petición exige `Authorization: Bearer <token>`**
-o responde 401. Flujo: el vinculado envía su changelog (`POST /sync/changelog`),
-el admin abre una `ReviewSession`, la persona revisa y confirma, y el vinculado
-sondea (`GET /sync/session/{id}`) hasta recoger el estado autoritativo. La UI
-(`sync_screen.dart` + `sync_review_screen.dart`) vive en Ajustes → Sincronización.
-El tráfico es **HTTP plano en la LAN (sin cifrar)**: aceptable en red doméstica,
-protegido por token; queda pendiente TLS autofirmado.
+`EstadoPar` guarda la referencia confirmada y los pasos pendientes en bloques
+privados de Isar bajo `sync/<id del par>`. `referencia_sync.dart` compara por
+colección y UUID las huellas SHA-256 de los campos, el borrado lógico y las
+relaciones compartidas. Las fechas de edición no deciden qué versión se acepta.
+No se incluyen estas referencias en las exportaciones.
 
-**Qué sincronizar** (solo móviles, selección local en Ajustes → Sincronización Wi-Fi).
-`seleccion_sync.dart` contiene el catálogo, las dependencias y los cortes por
-colección. `AppSettings.syncExclusions` parte de una lista vacía y no se exporta.
-El vinculado consulta `GET /sync/selection` con token antes de enviar cambios y
-manda la unión de las exclusiones en `excluded`. El servidor comprueba la selección
-antes de clasificar. Las sesiones manuales y automáticas toman la selección al
-inicio. Para usar esta función hay que actualizar ambos extremos. La selección no
-restringe el acceso a la API de la webapp, que opera sobre la BD del principal.
+1. `SesionVinculada` consulta `GET /sync/v2/selection` con token. Guarda una
+   instantánea y la petición exacta con UUID antes de `POST /sync/v2/changelog`.
+   Cada par admite un intercambio a la vez. La selección efectiva excluye lo
+   que se haya pausado en cualquiera de los dos móviles.
+2. El principal vuelve a leer las filas afectadas dentro de la transacción
+   que fusiona. Si cambiaron, sustituye la revisión. Si puede aplicar las
+   decisiones, guarda también el resultado de `GET /sync/v2/session/{id}`.
+3. El vinculado comprueba el identificador, la selección y la huella de la
+   petición. Conserva las altas y ediciones posteriores al envío, aplica lo demás
+   y persiste el acuse. Si hubo dos cambios incompatibles, ambos retiran la
+   referencia de esa fila para revisarla en el intercambio siguiente.
+4. `POST /sync/v2/ack` confirma la referencia. Los reintentos recuperan el
+   resultado o repiten el acuse sin duplicar la fusión. Restaurar cambia la
+   generación local e invalida las sesiones. Para reanudar hace falta una
+   comparación manual completa de los datos seleccionados.
 
-`SyncPeer.syncPausedAt` guarda en JSON el último corte de cada colección omitida.
-Se actualiza junto al watermark en la misma transacción. Al reanudar se usa el
-corte conservado para enviar cambios, incluidos borrados, y detectar conflictos.
+Los móviles antiguos deben actualizarse antes de sincronizar. El transporte
+sigue siendo HTTP local sin cifrar. Las rutas de datos requieren el token.
+Los formularios web envían la revisión que leyeron mediante `X-Revision`, y
+los lotes de movimientos envían una por fila. El repositorio las comprueba
+dentro de la escritura y devuelve HTTP 409 si la versión ha cambiado.
+
+**Qué sincronizar**. La selección local de `AppSettings.syncExclusions` no
+se exporta. Las huellas de las colecciones pausadas se conservan.
 Las referencias obligatorias a cuentas y categorías pausan las opciones dependientes.
 Los vínculos opcionales entre movimientos, tickets y recurrentes se omiten cuando
 el destino está en pausa y se conservan en el receptor. Al reactivar el destino se
@@ -368,7 +371,7 @@ vuelven a consultar también los registros que pudieron viajar sin el vínculo.
 seleccionadas por ambos, aunque no haya movimientos nuevos. `SyncSettingsCodec` convierte
 las referencias de los subtotales, las tarjetas del panel, los filtros de
 informes y las reglas de pago a UUID. El vinculado las resuelve tras aplicar
-las entidades, en la misma transacción que el watermark. Solo se aplican claves
+las entidades, en la misma transacción que el acuse pendiente. Solo se aplican claves
 presentes, también dentro de `reportConfig`. Así los ajustes
 hechos desde la webapp en el principal también llegan al otro móvil.
 `themeMode` (claro, oscuro o sistema) se conserva en cada dispositivo.
@@ -381,7 +384,7 @@ la sesión en el momento (con `SyncDecisions()` por defecto, que **acepta** toda
 las altas y actualizaciones limpias — ver `SyncEngine._resolveApproved`) siempre
 que `plan.conflicts` esté vacío. Solo abre una `ReviewSession` pendiente (que
 exige un tap del admin) cuando hay un **conflicto real** (ambos lados tocaron la
-misma entidad por uuid desde el último watermark). Así los cambios que solo
+misma entidad desde la última confirmación o difieren sin referencia común). Así los cambios que solo
 existen en el admin —y las altas nuevas del vinculado— llegan con un único
 "Sincronizar ahora", sin depender de que alguien confirme una sesión.
 

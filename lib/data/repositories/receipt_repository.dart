@@ -3,6 +3,7 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../revision_registro.dart';
 import '../models/receipt.dart';
 
 class ReceiptRepository {
@@ -22,15 +23,22 @@ class ReceiptRepository {
 
   Future<Receipt?> getById(int id) => _isar.receipts.get(id);
 
-  Future<int> save(Receipt receipt) {
+  Future<int> save(Receipt receipt, {String? revision}) =>
+      _isar.writeTxn(() => guardarEnTxn(receipt, revision: revision));
+
+  Future<int> guardarEnTxn(Receipt receipt, {String? revision}) async {
+    if (revision != null) {
+      comprobarRevision(await _isar.receipts.get(receipt.id), revision);
+    }
     stampForSave(receipt);
-    return _isar.writeTxn(() => _isar.receipts.put(receipt));
+    return _isar.receipts.put(receipt);
   }
 
   /// Borrado lógico (tombstone) para que se propague en la sincronización.
-  Future<void> delete(int id) {
+  Future<void> delete(int id, {String? revision}) {
     return _isar.writeTxn(() async {
       final r = await _isar.receipts.get(id);
+      comprobarRevision(r, revision);
       if (r == null) return;
       stampForDelete(r);
       await _isar.receipts.put(r);

@@ -4,6 +4,7 @@ import 'package:isar_community/isar.dart';
 import '../../core/db/isar_provider.dart';
 import '../../core/planning/charge_date_planner.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../revision_registro.dart';
 import '../models/account.dart';
 import '../models/enums.dart';
 import '../models/transaction.dart';
@@ -87,7 +88,13 @@ class TransactionRepository {
   Future<TransactionModel?> getByUuid(String uuid) =>
       _isar.transactions.filter().uuidEqualTo(uuid).findFirst();
 
-  Future<int> save(TransactionModel txn) async {
+  Future<int> save(TransactionModel txn, {String? revision}) =>
+      _isar.writeTxn(() => guardarEnTxn(txn, revision: revision));
+
+  Future<int> guardarEnTxn(TransactionModel txn, {String? revision}) async {
+    if (revision != null) {
+      comprobarRevision(await _isar.transactions.get(txn.id), revision);
+    }
     final previous = txn.id == Isar.autoIncrement
         ? null
         : await _isar.transactions.get(txn.id);
@@ -104,7 +111,7 @@ class TransactionRepository {
       txn.chargeDate = null;
     }
     stampForSave(txn);
-    return _isar.writeTxn(() => _isar.transactions.put(txn));
+    return _isar.transactions.put(txn);
   }
 
   Future<DateTime?> _plannedChargeDate(TransactionModel txn) async {
@@ -120,20 +127,22 @@ class TransactionRepository {
 
   /// Borrado lógico (tombstone): marca [deletedAt] en vez de borrar físicamente,
   /// para que el borrado se propague en la sincronización y no "resucite".
-  Future<void> delete(int id) {
+  Future<void> delete(int id, {String? revision}) {
     return _isar.writeTxn(() async {
       final t = await _isar.transactions.get(id);
+      comprobarRevision(t, revision);
       if (t == null) return;
       stampForDelete(t);
       await _isar.transactions.put(t);
     });
   }
 
-  Future<void> deleteMany(List<int> ids) {
+  Future<void> deleteMany(List<int> ids, {Map<String, dynamic>? revisiones}) {
     return _isar.writeTxn(() async {
       final now = DateTime.now();
       for (final id in ids) {
         final t = await _isar.transactions.get(id);
+        comprobarRevision(t, revisiones?['$id'] as String?);
         if (t == null) continue;
         stampForDelete(t, now: now);
         await _isar.transactions.put(t);
@@ -142,11 +151,13 @@ class TransactionRepository {
   }
 
   /// Actualiza en lote la categoría de varios movimientos (edición tipo Excel).
-  Future<void> bulkSetCategory(List<int> ids, int? categoryId) async {
+  Future<void> bulkSetCategory(List<int> ids, int? categoryId,
+      {Map<String, dynamic>? revisiones}) async {
     await _isar.writeTxn(() async {
       final now = DateTime.now();
       for (final id in ids) {
         final t = await _isar.transactions.get(id);
+        comprobarRevision(t, revisiones?['$id'] as String?);
         if (t == null) continue;
         t.categoryId = categoryId;
         stampForSave(t, now: now);
@@ -156,12 +167,14 @@ class TransactionRepository {
   }
 
   /// Mueve en lote varios movimientos a otra cuenta.
-  Future<void> bulkSetAccount(List<int> ids, int accountId) async {
+  Future<void> bulkSetAccount(List<int> ids, int accountId,
+      {Map<String, dynamic>? revisiones}) async {
     final account = await _isar.accounts.get(accountId);
     await _isar.writeTxn(() async {
       final now = DateTime.now();
       for (final id in ids) {
         final t = await _isar.transactions.get(id);
+        comprobarRevision(t, revisiones?['$id'] as String?);
         if (t == null) continue;
         t.accountId = accountId;
         t.chargeDate = plannedChargeDate(

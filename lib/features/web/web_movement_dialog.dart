@@ -101,7 +101,8 @@ class _WebMovementFormState extends ConsumerState<WebMovementForm> {
     final client = ref.read(webClientProvider);
     try {
       if (widget.existing?.id != null) {
-        await client!.updateTransaction(widget.existing!.id!, dto);
+        await client!.updateTransaction(widget.existing!.id!, dto,
+            revision: widget.existing!.revision);
       } else {
         await client!.createTransaction(dto);
       }
@@ -139,7 +140,9 @@ class _WebMovementFormState extends ConsumerState<WebMovementForm> {
       _error = null;
     });
     try {
-      await ref.read(webClientProvider)!.deleteTransaction(id);
+      await ref
+          .read(webClientProvider)!
+          .deleteTransaction(id, revision: widget.existing?.revision);
       bumpWebRefresh(ref);
       widget.onDone?.call();
     } catch (e) {

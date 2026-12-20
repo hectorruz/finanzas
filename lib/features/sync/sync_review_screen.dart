@@ -68,6 +68,7 @@ class _SyncReviewScreenState extends ConsumerState<SyncReviewScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('No se pudo sincronizar: $e')),
         );
+        if (e is StateError) Navigator.of(context).pop();
       }
     }
   }
@@ -130,7 +131,8 @@ class _SyncReviewScreenState extends ConsumerState<SyncReviewScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
                     : const Icon(Icons.check),
-                label: Text(_busy ? 'Sincronizando…' : 'Confirmar y sincronizar'),
+                label:
+                    Text(_busy ? 'Sincronizando…' : 'Confirmar y sincronizar'),
               ),
             ),
     );
@@ -179,7 +181,8 @@ class _SummaryCard extends StatelessWidget {
             Row(
               children: [
                 _Stat(count: plan.additions.length, label: 'nuevos'),
-                _Stat(count: plan.cleanUpdates.length, label: 'actualizaciones'),
+                _Stat(
+                    count: plan.cleanUpdates.length, label: 'actualizaciones'),
                 _Stat(
                   count: plan.conflicts.length,
                   label: 'conflictos',
@@ -195,7 +198,8 @@ class _SummaryCard extends StatelessWidget {
 }
 
 class _Stat extends StatelessWidget {
-  const _Stat({required this.count, required this.label, this.highlight = false});
+  const _Stat(
+      {required this.count, required this.label, this.highlight = false});
   final int count;
   final String label;
   final bool highlight;
@@ -311,8 +315,8 @@ class _ConflictCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keys = {...conflict.local.data.keys, ...conflict.remote.data.keys}
-        .toList();
+    final keys =
+        {...conflict.local.data.keys, ...conflict.remote.data.keys}.toList();
     final scheme = Theme.of(context).colorScheme;
 
     return Card(
@@ -342,7 +346,9 @@ class _ConflictCard extends StatelessWidget {
               ],
             ),
             const Divider(height: 8),
-            _diffRow(context, 'Estado',
+            _diffRow(
+                context,
+                'Estado',
                 conflict.local.isDeleted ? 'Borrado' : 'Activo',
                 conflict.remote.isDeleted ? 'Borrado' : 'Activo'),
             for (final k in keys)

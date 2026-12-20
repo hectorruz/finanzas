@@ -3,6 +3,7 @@ import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
 import '../../core/sync/sync_stamp.dart';
+import '../revision_registro.dart';
 import '../models/category.dart';
 import '../models/enums.dart';
 import 'tree.dart';
@@ -34,19 +35,25 @@ class CategoryRepository {
   Future<Category?> getByUuid(String uuid) =>
       _isar.categories.filter().uuidEqualTo(uuid).findFirst();
 
-  Future<int> save(Category category) {
+  Future<int> save(Category category, {String? revision}) {
     stampForSave(category);
-    return _isar.writeTxn(() => _isar.categories.put(category));
+    return _isar.writeTxn(() async {
+      if (revision != null) {
+        comprobarRevision(await _isar.categories.get(category.id), revision);
+      }
+      return _isar.categories.put(category);
+    });
   }
 
   /// Borra (lógicamente) una categoría. Sus subcategorías directas se recolocan
   /// bajo el padre de la borrada (su "abuelo"), conservando el resto del árbol
   /// en lugar de quedar huérfanas. La categoría se marca como tombstone
   /// (`deletedAt`) para que el borrado se propague en la sincronización.
-  Future<void> delete(int id) {
+  Future<void> delete(int id, {String? revision}) {
     return _isar.writeTxn(() async {
       final now = DateTime.now();
       final deleted = await _isar.categories.get(id);
+      comprobarRevision(deleted, revision);
       if (deleted == null) return;
 
       final children =

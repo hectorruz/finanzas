@@ -7,6 +7,7 @@ import '../../data/models/goal.dart';
 import '../../data/models/receipt.dart';
 import '../../data/models/recurring_rule.dart';
 import '../../data/models/transaction.dart';
+import '../../data/models/sync_peer.dart';
 import '../sync/sync_stamp.dart';
 import '../sync/syncable.dart';
 
@@ -21,7 +22,8 @@ import '../sync/syncable.dart';
 ///   filas con su centinela `-9223372036854775808` (Int.MIN) en vez del default
 ///   del constructor Dart. El registro `settings` preexistente salió así, y la
 ///   UI mostraba "conservar las últimas -9223372036854775808 copias". Se sanean.
-const int kCurrentDataVersion = 2;
+/// - v3: primer intercambio completo con huellas por par, conservando el vínculo.
+const int kCurrentDataVersion = 3;
 
 /// Ejecuta las migraciones de datos pendientes de forma **idempotente**.
 ///
@@ -40,6 +42,15 @@ Future<void> runMigrations(Isar isar) async {
 
     if (settings.dataVersion < 2) {
       _sanitizeBackupFields(settings);
+    }
+
+    if (settings.dataVersion < 3) {
+      final pares = await isar.syncPeers.where().findAll();
+      for (final par in pares) {
+        par.watermark = DateTime.fromMillisecondsSinceEpoch(0);
+        par.syncPausedAt = null;
+      }
+      await isar.syncPeers.putAll(pares);
     }
 
     if (settings.dataVersion != kCurrentDataVersion) {

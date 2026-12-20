@@ -24,6 +24,11 @@ class WebApiClient {
         if (token != null) SyncProtocol.authHeader: SyncProtocol.bearer(token!),
       };
 
+  Map<String, String> _conRevision(String? revision) => {
+        ..._headers,
+        if (revision != null) 'x-revision': revision,
+      };
+
   Uri _uri(String path, [Map<String, String>? query]) => baseUri.replace(
         path: path,
         queryParameters: (query != null && query.isNotEmpty) ? query : null,
@@ -54,10 +59,11 @@ class WebApiClient {
   Future<int> createAccount(AccountDto a) =>
       _create('/api/accounts', a.toJson());
 
-  Future<void> updateAccount(int id, AccountDto a) =>
-      _update('/api/accounts/$id', a.toJson());
+  Future<void> updateAccount(int id, AccountDto a, {String? revision}) =>
+      _update('/api/accounts/$id', a.toJson(), revision);
 
-  Future<void> deleteAccount(int id) => _delete('/api/accounts/$id');
+  Future<void> deleteAccount(int id, {String? revision}) =>
+      _delete('/api/accounts/$id', revision);
 
   // --- Categorías ---
 
@@ -67,10 +73,11 @@ class WebApiClient {
   Future<int> createCategory(CategoryDto c) =>
       _create('/api/categories', c.toJson());
 
-  Future<void> updateCategory(int id, CategoryDto c) =>
-      _update('/api/categories/$id', c.toJson());
+  Future<void> updateCategory(int id, CategoryDto c, {String? revision}) =>
+      _update('/api/categories/$id', c.toJson(), revision);
 
-  Future<void> deleteCategory(int id) => _delete('/api/categories/$id');
+  Future<void> deleteCategory(int id, {String? revision}) =>
+      _delete('/api/categories/$id', revision);
 
   // --- Movimientos ---
 
@@ -105,10 +112,12 @@ class WebApiClient {
   Future<int> createTransaction(TransactionDto tx) =>
       _create('/api/transactions', tx.toJson());
 
-  Future<void> updateTransaction(int id, TransactionDto tx) =>
-      _update('/api/transactions/$id', tx.toJson());
+  Future<void> updateTransaction(int id, TransactionDto tx,
+          {String? revision}) =>
+      _update('/api/transactions/$id', tx.toJson(), revision);
 
-  Future<void> deleteTransaction(int id) => _delete('/api/transactions/$id');
+  Future<void> deleteTransaction(int id, {String? revision}) =>
+      _delete('/api/transactions/$id', revision);
 
   /// Acción masiva sobre varios movimientos (cambiar categoría/cuenta, borrar).
   Future<void> batchTransactions(
@@ -116,6 +125,7 @@ class WebApiClient {
     List<int> ids, {
     int? categoryId,
     int? accountId,
+    Map<String, String>? revisiones,
   }) async {
     final res = await _client.post(
       _uri('/api/transactions/batch'),
@@ -123,6 +133,7 @@ class WebApiClient {
       body: jsonEncode({
         'op': op,
         'ids': ids,
+        if (revisiones != null) 'revisions': revisiones,
         if (categoryId != null) 'categoryId': categoryId,
         if (accountId != null) 'accountId': accountId,
       }),
@@ -138,10 +149,11 @@ class WebApiClient {
   Future<int> createRecurring(RecurringDto r) =>
       _create('/api/recurring', r.toJson());
 
-  Future<void> updateRecurring(int id, RecurringDto r) =>
-      _update('/api/recurring/$id', r.toJson());
+  Future<void> updateRecurring(int id, RecurringDto r, {String? revision}) =>
+      _update('/api/recurring/$id', r.toJson(), revision);
 
-  Future<void> deleteRecurring(int id) => _delete('/api/recurring/$id');
+  Future<void> deleteRecurring(int id, {String? revision}) =>
+      _delete('/api/recurring/$id', revision);
 
   // --- Objetivos ---
 
@@ -149,10 +161,11 @@ class WebApiClient {
 
   Future<int> createGoal(GoalDto g) => _create('/api/goals', g.toJson());
 
-  Future<void> updateGoal(int id, GoalDto g) =>
-      _update('/api/goals/$id', g.toJson());
+  Future<void> updateGoal(int id, GoalDto g, {String? revision}) =>
+      _update('/api/goals/$id', g.toJson(), revision);
 
-  Future<void> deleteGoal(int id) => _delete('/api/goals/$id');
+  Future<void> deleteGoal(int id, {String? revision}) =>
+      _delete('/api/goals/$id', revision);
 
   // --- Tickets ---
 
@@ -187,6 +200,7 @@ class WebApiClient {
   /// Devuelve el id del ticket.
   Future<int> createReceipt({
     int? existingReceiptId,
+    String? revision,
     required String merchant,
     required int totalCents,
     required DateTime date,
@@ -199,7 +213,7 @@ class WebApiClient {
   }) async {
     final res = await _client.post(
       _uri('/api/receipts'),
-      headers: _headers,
+      headers: _conRevision(revision),
       body: jsonEncode({
         if (existingReceiptId != null) 'existingReceiptId': existingReceiptId,
         'merchant': merchant,
@@ -217,10 +231,11 @@ class WebApiClient {
     return (jsonDecode(res.body) as Map<String, dynamic>)['id'] as int;
   }
 
-  Future<void> deleteReceipt(int id, {bool withExpense = false}) async {
+  Future<void> deleteReceipt(int id,
+      {bool withExpense = false, String? revision}) async {
     final res = await _client.delete(
       _uri('/api/receipts/$id', {if (withExpense) 'expense': 'true'}),
-      headers: _headers,
+      headers: _conRevision(revision),
     );
     _ok(res);
   }
@@ -272,20 +287,22 @@ class WebApiClient {
   }
 
   Future<int> _create(String path, Map<String, dynamic> body) async {
-    final res =
-        await _client.post(_uri(path), headers: _headers, body: jsonEncode(body));
+    final res = await _client.post(_uri(path),
+        headers: _headers, body: jsonEncode(body));
     _ok(res);
     return (jsonDecode(res.body) as Map<String, dynamic>)['id'] as int;
   }
 
-  Future<void> _update(String path, Map<String, dynamic> body) async {
-    final res =
-        await _client.put(_uri(path), headers: _headers, body: jsonEncode(body));
+  Future<void> _update(
+      String path, Map<String, dynamic> body, String? revision) async {
+    final res = await _client.put(_uri(path),
+        headers: _conRevision(revision), body: jsonEncode(body));
     _ok(res);
   }
 
-  Future<void> _delete(String path) async {
-    final res = await _client.delete(_uri(path), headers: _headers);
+  Future<void> _delete(String path, String? revision) async {
+    final res =
+        await _client.delete(_uri(path), headers: _conRevision(revision));
     _ok(res);
   }
 
@@ -301,5 +318,7 @@ class WebApiException implements Exception {
   final int statusCode;
   final String body;
   @override
-  String toString() => 'WebApiException($statusCode): $body';
+  String toString() => statusCode == 409
+      ? 'El registro ha cambiado. Actualiza la lista y revisa los cambios.'
+      : 'WebApiException($statusCode): $body';
 }

@@ -170,8 +170,7 @@ class _Thumb extends ConsumerWidget {
     if (!receipt.hasImage) {
       return Container(
         color: scheme.surfaceContainerHighest,
-        child: Icon(Icons.receipt_long,
-            size: 48, color: scheme.outlineVariant),
+        child: Icon(Icons.receipt_long, size: 48, color: scheme.outlineVariant),
       );
     }
     final bytes = ref.watch(webReceiptImageProvider(receipt.id));
@@ -180,7 +179,9 @@ class _Thumb extends ConsumerWidget {
         color: scheme.surfaceContainerHighest,
         child: const Center(
             child: SizedBox(
-                width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2))),
       ),
       error: (_, __) => Container(
         color: scheme.surfaceContainerHighest,
@@ -201,7 +202,8 @@ class _ReceiptDetailDialog extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final categories = ref.watch(webCategoriesByIdProvider);
     final accounts = ref.watch(webAccountsByIdProvider);
-    final cat = receipt.categoryId != null ? categories[receipt.categoryId] : null;
+    final cat =
+        receipt.categoryId != null ? categories[receipt.categoryId] : null;
     final acc = receipt.accountId != null ? accounts[receipt.accountId] : null;
 
     return Dialog(
@@ -317,9 +319,16 @@ class _ReceiptDetailDialog extends ConsumerWidget {
       ),
     );
     if (ok != true) return;
-    await ref
-        .read(webClientProvider)!
-        .deleteReceipt(receipt.id, withExpense: withExpense);
+    try {
+      await ref.read(webClientProvider)!.deleteReceipt(receipt.id,
+          withExpense: withExpense, revision: receipt.revision);
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('$e')));
+      }
+      return;
+    }
     bumpWebRefresh(ref);
     if (context.mounted) Navigator.pop(context);
   }

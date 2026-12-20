@@ -49,59 +49,74 @@ class SyncEngine {
   /// Todos los registros (incluidos tombstones) con `updatedAt` posterior a
   /// [since], codificados con las FKs como uuids.
   Future<List<EntityChange>> buildChangelog(DateTime since,
-      {CortesSync? cortes}) async {
+      {CortesSync? cortes, bool todo = false}) async {
     final uuidOf = _uuidOfFrom(await _buildIdToUuid());
     final out = <EntityChange>[];
 
     final seleccion = cortes?.seleccion ?? const SeleccionSync();
     if (seleccion.permite('account')) {
-      for (final a in await _isar.accounts
-          .filter()
-          .updatedAtGreaterThan(cortes?.desde(SyncCollection.account) ?? since)
-          .findAll()) {
+      for (final a in await (todo
+          ? _isar.accounts.where().findAll()
+          : _isar.accounts
+              .filter()
+              .updatedAtGreaterThan(
+                  cortes?.desde(SyncCollection.account) ?? since)
+              .findAll())) {
         out.add(_codec.encodeAccount(a, uuidOf));
       }
     }
     if (seleccion.permite('category')) {
-      for (final c in await _isar.categories
-          .filter()
-          .updatedAtGreaterThan(cortes?.desde(SyncCollection.category) ?? since)
-          .findAll()) {
+      for (final c in await (todo
+          ? _isar.categories.where().findAll()
+          : _isar.categories
+              .filter()
+              .updatedAtGreaterThan(
+                  cortes?.desde(SyncCollection.category) ?? since)
+              .findAll())) {
         out.add(_codec.encodeCategory(c, uuidOf));
       }
     }
     if (seleccion.permite('recurringRule')) {
-      for (final r in await _isar.recurringRules
-          .filter()
-          .updatedAtGreaterThan(
-              cortes?.desde(SyncCollection.recurringRule) ?? since)
-          .findAll()) {
+      for (final r in await (todo
+          ? _isar.recurringRules.where().findAll()
+          : _isar.recurringRules
+              .filter()
+              .updatedAtGreaterThan(
+                  cortes?.desde(SyncCollection.recurringRule) ?? since)
+              .findAll())) {
         if (r.destinationUuid != null && !seleccion.permite('goal')) continue;
         out.add(_codec.encodeRecurring(r, uuidOf));
       }
     }
     if (seleccion.permite('receipt')) {
-      for (final r in await _isar.receipts
-          .filter()
-          .updatedAtGreaterThan(cortes?.desde(SyncCollection.receipt) ?? since)
-          .findAll()) {
+      for (final r in await (todo
+          ? _isar.receipts.where().findAll()
+          : _isar.receipts
+              .filter()
+              .updatedAtGreaterThan(
+                  cortes?.desde(SyncCollection.receipt) ?? since)
+              .findAll())) {
         out.add(_codec.encodeReceipt(r, uuidOf));
       }
     }
     if (seleccion.permite('transaction')) {
-      for (final t in await _isar.transactions
-          .filter()
-          .updatedAtGreaterThan(
-              cortes?.desde(SyncCollection.transaction) ?? since)
-          .findAll()) {
+      for (final t in await (todo
+          ? _isar.transactions.where().findAll()
+          : _isar.transactions
+              .filter()
+              .updatedAtGreaterThan(
+                  cortes?.desde(SyncCollection.transaction) ?? since)
+              .findAll())) {
         out.add(_codec.encodeTransaction(t, uuidOf));
       }
     }
     if (seleccion.permite('goal')) {
-      for (final g in await _isar.goals
-          .filter()
-          .updatedAtGreaterThan(cortes?.desde(SyncCollection.goal) ?? since)
-          .findAll()) {
+      for (final g in await (todo
+          ? _isar.goals.where().findAll()
+          : _isar.goals
+              .filter()
+              .updatedAtGreaterThan(cortes?.desde(SyncCollection.goal) ?? since)
+              .findAll())) {
         if (g.savingsAccountUuid != null && !seleccion.permite('account')) {
           continue;
         }
@@ -209,7 +224,8 @@ class SyncEngine {
 
   Future<List<EntityChange>> instantanea(SeleccionSync seleccion) {
     final inicio = DateTime.fromMillisecondsSinceEpoch(-1);
-    return buildChangelog(inicio, cortes: CortesSync(inicio, null, seleccion));
+    return buildChangelog(inicio,
+        cortes: CortesSync(inicio, null, seleccion), todo: true);
   }
 
   Future<Map<String, dynamic>> ajustesEnTxn(SeleccionSync seleccion) async {
@@ -245,6 +261,9 @@ class SyncEngine {
       await _isar.settings.put(actual);
     }
   }
+
+  Future<void> fusionarEnTxn(SyncPlan plan, SyncDecisions decisiones) =>
+      _applyApprovedInTxn(_resolveApproved(plan, decisiones, DateTime.now()));
 
   /// Traduce plan + decisiones a la lista de cambios a aplicar en la BD del
   /// admin. Una addition denegada se materializa como **tombstone** (no como
