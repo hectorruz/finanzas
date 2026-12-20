@@ -54,7 +54,6 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         const val KEY_RECENT = "recent"
         const val KEY_SOURCES = "sources"
         const val KEY_ENABLED = "enabled"
-        const val MAX = 200
         const val MAX_RECENT = 50
         val DEFAULT_SOURCES: Set<String> = setOf("com.google.android.apps.walletnfcrel")
         private val LOCK = Any()
@@ -87,13 +86,14 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             if (enabled == false || (title.isEmpty() && text.isEmpty())) return true
 
             val item = JSONObject().apply {
+                put("id", java.util.UUID.randomUUID().toString())
                 put("package", pkg)
                 put("title", title)
                 put("text", text)
                 put("postedAt", postedAt)
             }
             val persisted = synchronized(LOCK) {
-                val pending = append(prefs.getString(KEY_BUFFER, "[]"), item, MAX)
+                val pending = JSONArray(prefs.getString(KEY_BUFFER, "[]")).put(item)
                 val recent = append(prefs.getString(KEY_RECENT, "[]"), item, MAX_RECENT)
                 val ok = prefs.edit()
                     .putString(KEY_BUFFER, pending.toString())
@@ -150,14 +150,17 @@ class PaymentNotificationListenerService : NotificationListenerService() {
             }
         }
 
-        /** Devuelve lo pendiente de procesar y, si [clear], lo vacía. */
-        fun readBuffer(context: Context, clear: Boolean): String {
+        // Lectura y acuse separados. Entre ambos pueden entrar más capturas.
+        fun pendientes(context: Context, confirmar: String? = null): String = synchronized(LOCK) {
             val prefs = context.getSharedPreferences(PREFS, MODE_PRIVATE)
-            synchronized(LOCK) {
-                val data = prefs.getString(KEY_BUFFER, "[]") ?: "[]"
-                if (clear) prefs.edit().putString(KEY_BUFFER, "[]").apply()
-                return data
+            val previo = prefs.getString(KEY_BUFFER, "[]") ?: "[]"
+            val actual = pendientesTrasAcuse(previo, confirmar)
+            if (actual != previo) {
+                check(prefs.edit().putString(KEY_BUFFER, actual).commit()) {
+                    "No se pudo guardar la cola de pagos"
+                }
             }
+            actual
         }
 
         /** Historial reciente para el probador de reglas (no se vacía al drenar). */
@@ -177,7 +180,7 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
         /**
          * Espeja el ajuste de Isar que decide si se captura y se procesa.
-         * Al desactivar tira el buffer: si no, seguiría llenándose hasta [MAX] y
+         * Al desactivar tira el buffer: si no, seguiría llenándose sin límite y
          * al reactivar entrarían de golpe pagos viejos ya caducados.
          */
         fun setEnabled(context: Context, enabled: Boolean) {

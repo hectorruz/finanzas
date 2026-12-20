@@ -93,7 +93,7 @@ object PaymentIngestEngine {
 
         // Los canales se montan ANTES del entrypoint: Dart no empieza a correr
         // hasta `executeDartEntrypoint`, así que no se pierde ninguna llamada.
-        // Sin PaymentsChannel, `drainBuffer()` daría MissingPluginException y el
+        // Sin PaymentsChannel, `pendingBuffer` daría MissingPluginException y el
         // puente Dart lo degradaría a "buffer vacío": no se procesaría nada.
         PaymentsChannel.register(e.dartExecutor.binaryMessenger, ctx)
 

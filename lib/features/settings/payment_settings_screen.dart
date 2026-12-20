@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/db/isar_provider.dart';
+import '../../shared/widgets/money_text.dart';
 import '../../core/money/money.dart';
 import '../../core/platform/payment_notifications.dart';
 import '../../data/models/app_settings.dart';
@@ -113,6 +114,7 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen>
             },
           ),
           const Divider(),
+          const _PagosPorRevisar(),
           const _Header('Permiso'),
           ListTile(
             enabled: enabled,
@@ -155,8 +157,8 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen>
             enabled: enabled,
             leading: const Icon(Icons.school_outlined),
             title: const Text('Cómo crear una regla'),
-            subtitle: const Text(
-                'Guía con ejemplos y patrones listos para copiar'),
+            subtitle:
+                const Text('Guía con ejemplos y patrones listos para copiar'),
             trailing: const Icon(Icons.chevron_right),
             onTap: enabled ? () => openRulesHelp(context) : null,
           ),
@@ -168,8 +170,8 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen>
                 'tienda y tarjeta'),
             trailing: const Icon(Icons.chevron_right),
             onTap: enabled
-                ? () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const _AppRulesScreen()))
+                ? () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const _AppRulesScreen()))
                 : null,
           ),
           ListTile(
@@ -188,7 +190,8 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen>
             enabled: enabled,
             leading: const Icon(Icons.credit_card),
             title: const Text('Tarjeta → cuenta'),
-            subtitle: const Text('Imputa el gasto a una cuenta según la tarjeta'),
+            subtitle:
+                const Text('Imputa el gasto a una cuenta según la tarjeta'),
             trailing: const Icon(Icons.chevron_right),
             onTap: enabled
                 ? () => Navigator.of(context).push(MaterialPageRoute(
@@ -225,13 +228,17 @@ class _PaymentSettingsScreenState extends ConsumerState<PaymentSettingsScreen>
 
   Future<void> _processNow(BuildContext context) async {
     final messenger = ScaffoldMessenger.of(context);
-    final n =
-        await PaymentIngestService(ref.read(isarProvider)).drainAndProcess();
-    messenger.showSnackBar(SnackBar(
-      content: Text(n == 0
-          ? 'No había pagos nuevos que procesar'
-          : 'Creados $n gasto(s) desde notificaciones'),
-    ));
+    try {
+      final servicio = PaymentIngestService(ref.read(isarProvider));
+      final n = await servicio.drainAndProcess();
+      final pendientes = await servicio.leerPendientes();
+      messenger.showSnackBar(SnackBar(
+          content:
+              Text('Gastos creados: $n · Por revisar: ${pendientes.length}')));
+    } catch (e) {
+      messenger
+          .showSnackBar(SnackBar(content: Text('Error al procesar pagos: $e')));
+    }
   }
 
   static String _accountLabel(int id, Map<int, String> names) {
@@ -335,8 +342,8 @@ class _AppRulesScreen extends ConsumerWidget {
     );
   }
 
-  static bool _isStored(List<String> raw, String package) => raw.any((r) =>
-      NotificationRule.tryDecode(r)?.package == package);
+  static bool _isStored(List<String> raw, String package) =>
+      raw.any((r) => NotificationRule.tryDecode(r)?.package == package);
 
   void _openEditor(BuildContext context, NotificationRule? rule) {
     Navigator.of(context).push(MaterialPageRoute(
@@ -741,8 +748,8 @@ class _MerchantCategoryScreenState
     await _editRule(context, merchant, categories);
   }
 
-  Future<void> _editRule(BuildContext context, String merchant,
-      List<Category> categories) async {
+  Future<void> _editRule(
+      BuildContext context, String merchant, List<Category> categories) async {
     final expense =
         categories.where((c) => c.kind == CategoryKind.expense).toList();
     final categoryId = await showModalBottomSheet<int>(
@@ -896,5 +903,85 @@ class _Header extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+final _pendientesProvider = StreamProvider.autoDispose<List<PagoPendiente>>(
+    (ref) =>
+        PaymentIngestService(ref.watch(isarProvider)).observarPendientes());
+
+class _PagosPorRevisar extends ConsumerWidget {
+  const _PagosPorRevisar();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cuentas = ref.watch(accountsProvider).valueOrNull ?? const [];
+    final servicio = PaymentIngestService(ref.watch(isarProvider));
+    final formato = DateFormat('dd/MM/yyyy HH:mm');
+    Widget tarjeta(PagoPendiente p) {
+      final origen = cuentas.where((c) => c.uuid == p.cuentaUuid).firstOrNull;
+      Future<void> resolver(bool crear, [String? uuid]) async {
+        try {
+          await servicio.resolver(p.huella, crear: crear, cuentaUuid: uuid);
+        } catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context)
+                .showSnackBar(SnackBar(content: Text('$e')));
+          }
+        }
+      }
+
+      return Card(
+          child: Padding(
+              padding: const EdgeInsets.all(12),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${p.pago.merchant} · ${p.pago.card}'),
+                    MoneyText(p.pago.cents),
+                    Text(
+                        '${formato.format(p.pago.date)} · ${origen?.name ?? "Sin cuenta activa"}'),
+                    if (p.fechaAnterior != null)
+                      Text(
+                          'Gasto similar del ${formato.format(p.fechaAnterior!)}'),
+                    Wrap(children: [
+                      TextButton(
+                          onPressed: () => resolver(false),
+                          child: Text(p.movimientoUuid == null
+                              ? 'Descartar aviso'
+                              : 'Conservar el existente')),
+                      FilledButton(
+                          onPressed: cuentas.isEmpty
+                              ? null
+                              : () {
+                                  if (origen != null) {
+                                    resolver(true);
+                                  } else {
+                                    _pickAccount(
+                                        context,
+                                        0,
+                                        (id) => resolver(
+                                            true,
+                                            cuentas
+                                                .firstWhere((c) => c.id == id)
+                                                .uuid));
+                                  }
+                                },
+                          child: Text(origen == null
+                              ? 'Elegir cuenta y crear'
+                              : 'Crear otro gasto')),
+                    ]),
+                  ])));
+    }
+
+    return ref.watch(_pendientesProvider).when(
+        loading: () => const LinearProgressIndicator(),
+        error: (e, _) => Text('No se pudieron leer los pagos pendientes: $e'),
+        data: (lista) => lista.isEmpty
+            ? const SizedBox.shrink()
+            : Column(children: [
+                const _Header('Pagos por revisar · Sin efecto en el saldo'),
+                ...lista.map(tarjeta),
+              ]));
   }
 }

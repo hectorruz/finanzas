@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../data/models/enums.dart';
+import '../../../core/planning/coincidencia_gasto.dart';
 import '../web_models.dart';
 import '../web_providers.dart';
 import '../widgets/web_amount_field.dart';
@@ -99,11 +100,20 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
   /// un posible duplicado (p. ej. el gasto ya creado por una recurrente).
   TransactionDto? _possibleDuplicate() {
     if (_isEdit) return null;
-    final txns = ref.read(webAllTransactionsProvider).valueOrNull ?? const [];
+    final txns = ref.watch(webAllTransactionsProvider).valueOrNull ?? const [];
     for (final t in txns) {
       if (t.type != TransactionType.expense) continue;
-      if (t.amountCents != _totalCents) continue;
-      if (t.date.difference(_date).inDays.abs() <= 1) return t;
+      if (posibleMismoGasto(
+          importe: _totalCents,
+          fecha: _date,
+          comercio: _merchant.text,
+          cuenta: _accountId,
+          importePrevio: t.amountCents,
+          fechaPrevia: t.date,
+          concepto: t.concept,
+          cuentaPrevia: t.accountId)) {
+        return t;
+      }
     }
     return null;
   }
@@ -153,6 +163,7 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
               const SizedBox(height: 12),
               TextField(
                 controller: _merchant,
+                onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: 'Comercio',
                   suffixIcon: lowMerchant

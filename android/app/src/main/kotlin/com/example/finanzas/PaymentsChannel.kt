@@ -39,9 +39,11 @@ object PaymentsChannel {
                         result.success(null)
                     }
 
-                    "drainBuffer" -> result.success(
-                        PaymentNotificationListenerService.readBuffer(app, clear = true)
-                    )
+                    "pendingBuffer", "ackPayment" -> {
+                        val id = if (call.method == "ackPayment") call.arguments as String else null
+                        val pendientes = PaymentNotificationListenerService.pendientes(app, id)
+                        result.success(if (id == null) pendientes else null)
+                    }
                     // El probador de reglas lee el historial reciente, no lo
                     // pendiente: el engine de ingesta drena lo pendiente un
                     // segundo después de cada pago y saldría siempre vacío.

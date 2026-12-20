@@ -28,23 +28,24 @@ class MerchantRuleRepository {
   }
 
   /// Recuerda (o refuerza) que [merchant] pertenece a [categoryId].
-  Future<void> remember(String merchant, int categoryId) async {
+  Future<void> remember(String merchant, int categoryId) =>
+      _isar.writeTxn(() => recordarEnTxn(merchant, categoryId));
+
+  Future<void> recordarEnTxn(String merchant, int categoryId) async {
     final key = MerchantRule.normalize(merchant);
     if (key.isEmpty) return;
-    await _isar.writeTxn(() async {
-      final existing =
-          await _isar.merchantRules.filter().merchantEqualTo(key).findFirst();
-      final rule = existing ?? (MerchantRule()..merchant = key);
-      if (existing != null && existing.categoryId == categoryId) {
-        rule.hits += 1; // refuerzo de una asociación ya conocida
-      } else {
-        rule
-          ..categoryId = categoryId
-          ..hits = 1; // corrección: la última elección del usuario manda
-      }
-      rule.updatedAt = DateTime.now();
-      await _isar.merchantRules.put(rule);
-    });
+    final existing =
+        await _isar.merchantRules.filter().merchantEqualTo(key).findFirst();
+    final rule = existing ?? (MerchantRule()..merchant = key);
+    if (existing != null && existing.categoryId == categoryId) {
+      rule.hits += 1; // refuerzo de una asociación ya conocida
+    } else {
+      rule
+        ..categoryId = categoryId
+        ..hits = 1; // corrección: la última elección del usuario manda
+    }
+    rule.updatedAt = DateTime.now();
+    await _isar.merchantRules.put(rule);
   }
 
   /// Olvida la asociación de un comercio (si el usuario quita la categoría).

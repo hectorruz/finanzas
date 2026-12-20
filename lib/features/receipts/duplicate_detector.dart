@@ -1,4 +1,6 @@
 import '../../data/models/transaction.dart';
+import '../../data/models/enums.dart';
+import '../../core/planning/coincidencia_gasto.dart';
 
 /// Busca en [candidates] un movimiento que parezca el **mismo apunte** que el
 /// ticket escaneado: mismo importe, fecha a ±1 día y, si hay comercio, concepto
@@ -12,28 +14,29 @@ TransactionModel? findPossibleDuplicate(
   required DateTime date,
   required String merchant,
   int? excludeId,
+  int? cuenta,
+  String? tarjeta,
 }) {
-  final normMerchant = _norm(merchant);
-  final day = DateTime(date.year, date.month, date.day);
-
   for (final t in candidates) {
-    if (excludeId != null && t.id == excludeId) continue;
-    if (t.amountCents != cents) continue;
-
-    final tDay = DateTime(t.date.year, t.date.month, t.date.day);
-    if (tDay.difference(day).inDays.abs() > 1) continue;
-
-    // Sin comercio detectado, importe+fecha ya es sospechoso de sobra.
-    if (normMerchant.isEmpty) return t;
-
-    final concept = _norm(t.concept);
-    if (concept.isEmpty ||
-        concept.contains(normMerchant) ||
-        normMerchant.contains(concept)) {
+    if (t.id == excludeId ||
+        t.deletedAt != null ||
+        t.type != TransactionType.expense) {
+      continue;
+    }
+    if (posibleMismoGasto(
+        importe: cents,
+        fecha: date,
+        comercio: merchant,
+        cuenta: cuenta,
+        importePrevio: t.amountCents,
+        fechaPrevia: t.date,
+        concepto: t.concept,
+        cuentaPrevia: t.accountId,
+        tarjeta: tarjeta,
+        notaPrevia: t.note,
+        esTicket: t.receiptId != null)) {
       return t;
     }
   }
   return null;
 }
-
-String _norm(String s) => s.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');

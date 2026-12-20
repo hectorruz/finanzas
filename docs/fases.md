@@ -5,7 +5,7 @@ Estado registrado el 20 de diciembre de 2026. Los números de caso remiten a la 
 | Fase | Alcance | Estado |
 | --- | --- | --- |
 | 1 | Protección y recuperación de datos | Implementada y probada localmente. Pendiente de comprobaciones físicas y cierre de versión |
-| 2 | Integridad del libro de movimientos | Propuesta pendiente de iniciar |
+| 2 | Integridad del libro de movimientos | En curso en `codex/fase-2-integridad-movimientos` |
 | 3 | Calendario y presentación | Propuesta pendiente de iniciar |
 | 4 | Funciones nuevas | Propuesta pendiente de iniciar |
 
@@ -63,4 +63,4 @@ Los hallazgos transversales de rendimiento, transporte LAN, privacidad y manteni
 
 ## Continuar en otro chat
 
-Abre el proyecto Finanzas y usa una indicación como «Lee `AGENTS.md` y `docs/fases.md` y prepara la fase 2». Comprueba la rama, el estado del árbol y qué commits están integrados antes de editar. La fase 1 dejó una modificación local del usuario en `analysis_options.yaml` fuera de sus commits. Actualiza esta hoja al iniciar o cerrar una fase, con los commits, resultados y comprobaciones pendientes.
+Abre el proyecto Finanzas y usa una indicación como «Lee `AGENTS.md` y `docs/fases.md` y prepara la fase 2». Comprueba la rama, el estado del árbol y qué commits están integrados antes de editar. El ajuste local de `analysis_options.yaml` quedó incorporado en `92cf7db`. Actualiza esta hoja al iniciar o cerrar una fase, con los commits, resultados y comprobaciones pendientes.

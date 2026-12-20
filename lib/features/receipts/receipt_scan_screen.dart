@@ -188,6 +188,7 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
       cents: cents,
       date: _date,
       merchant: merchant,
+      cuenta: _accountId,
       excludeId: _existing?.transactionId,
     );
   }

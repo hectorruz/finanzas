@@ -1,4 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import '../../core/planning/coincidencia_gasto.dart';
+import '../../data/almacen_local.dart';
+import '../../data/models/bloque_local.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:isar_community/isar.dart';
 
@@ -31,7 +35,7 @@ class PaymentIngestService {
   final Isar _isar;
 
   /// Base de id de notificación (disjunta de recurrentes —id de regla— y del
-  /// recordatorio de sync —`900000000`—). Se le suma `txnId % 1000000`.
+  /// recordatorio de sync —`900000000`—). Se le suma `(txnId ?? 0) % 1000000`.
   static const _notifBase = 810000000;
 
   static const _channel = AndroidNotificationDetails(
@@ -53,51 +57,117 @@ class PaymentIngestService {
       return 0;
     }
 
-    final captured = await PaymentNotifications.drainBuffer();
-    // Solo recuentos: el contenido de un pago no tiene por qué acabar en el log.
-    debugPrint('PaymentIngest: drenadas ${captured.length} notificación(es)');
-    if (captured.isEmpty) return 0;
-
-    final rules = _decodeRules(s.notificationAppRules);
-    final cardRules = _decodeCardRules(s.cardAccountRules);
-
-    final processed = [...s.paymentProcessedHashes];
-    var created = 0;
-    for (final n in captured) {
-      final parsed = parseWithRules(
-        package: n.package,
-        title: n.title,
-        text: n.text,
-        postedAt: n.postedAt,
-        rules: rules,
-      );
-      if (parsed == null) {
-        debugPrint('PaymentIngest: ${n.package} no parece un pago');
-        continue;
-      }
-      final hash = _hashOf(parsed);
-      if (processed.contains(hash)) {
-        debugPrint('PaymentIngest: pago ya procesado antes (huella repetida)');
-        continue;
-      }
-      processed.add(hash);
-      if (await _ingest(parsed, s, cardRules)) {
-        created++;
-      } else {
-        debugPrint('PaymentIngest: pago descartado (duplicado o sin cuenta)');
-      }
+    final capturas = await PaymentNotifications.pendientes();
+    var creados = 0;
+    for (final n in capturas) {
+      final resultado = await _isar.writeTxn(() async {
+        final actuales = await _isar.settings.get(SettingsRepository.idAjustes);
+        if (actuales == null || !actuales.paymentReaderEnabled) return null;
+        final pago = parseWithRules(
+            package: n.package,
+            title: n.title,
+            text: n.text,
+            postedAt: n.postedAt,
+            rules: _decodeRules(actuales.notificationAppRules));
+        if (pago == null) return null;
+        final huella = huellaAviso(
+            n.package, pago.date, pago.cents, pago.merchant, pago.card);
+        final historial = actuales.paymentProcessedHashes;
+        if (historial.contains(huella)) return null;
+        final pendientes = await leerPendientes();
+        if (pendientes.any((p) => p.huella == huella)) return null;
+        final cuenta = await _resolveAccountId(
+            actuales, pago.card, _decodeCardRules(actuales.cardAccountRules));
+        final repo = TransactionRepository(_isar);
+        final candidatos = cuenta == null
+            ? <TransactionModel>[]
+            : await repo.query(TransactionFilter(
+                from: pago.date.subtract(const Duration(days: 3)),
+                to: pago.date.add(const Duration(days: 3))));
+        final otro = findPossibleDuplicate(candidatos,
+            cents: pago.cents,
+            date: pago.date,
+            merchant: canonicalSupermarket(pago.merchant) ?? pago.merchant,
+            cuenta: cuenta,
+            tarjeta: pago.card);
+        int? id;
+        if (otro != null || cuenta == null) {
+          final origen = cuenta == null
+              ? null
+              : await AccountRepository(_isar).getById(cuenta);
+          pendientes.add(PagoPendiente(
+              huella, pago, origen?.uuid, otro?.uuid, otro?.date));
+          await _guardarPendientes(pendientes);
+        } else {
+          id = await _crear(pago, cuenta);
+        }
+        // El sello y su efecto deben sobrevivir juntos a la caída del engine.
+        actuales.paymentProcessedHashes = [
+          ...historial
+              .skip(historial.length >= 300 ? historial.length - 299 : 0),
+          huella
+        ];
+        await _isar.settings.put(actuales);
+        return (id: id, pago: pago, ocultar: actuales.hideAmounts);
+      });
+      await PaymentNotifications.confirmar(n.id);
+      if (resultado == null) continue;
+      if (resultado.id != null) creados++;
+      await _notify(resultado.id, resultado.pago.cents, resultado.pago.merchant,
+          resultado.ocultar);
     }
-
-    // Poda las huellas a las últimas 300 para que no crezcan sin límite.
-    final capped = processed.length > 300
-        ? processed.sublist(processed.length - 300)
-        : processed;
-    await _settings.update((x) => x.paymentProcessedHashes = capped);
-    return created;
+    return creados;
   }
 
-  Future<bool> _ingest(
-      ParsedPayment p, AppSettings s, List<CardAccountRule> cardRules) async {
+  static const _clave = 'pagos/pendientes';
+  Future<List<PagoPendiente>> leerPendientes() async {
+    final raw = await AlmacenLocal(_isar).leer(_clave);
+    return (jsonDecode(raw ?? '[]') as List)
+        .map((m) => PagoPendiente.desdeJson(m as Map<String, dynamic>))
+        .toList();
+  }
+
+  Stream<List<PagoPendiente>> observarPendientes() => _isar.bloquesLocales
+      .filter()
+      .claveEqualTo(_clave)
+      .watchLazy(fireImmediately: true)
+      .asyncMap((_) => leerPendientes());
+
+  Future<void> _guardarPendientes(List<PagoPendiente> lista) async {
+    final almacen = AlmacenLocal(_isar);
+    if (lista.isEmpty) return almacen.borrar(_clave);
+    await almacen.guardar(_clave, jsonEncode(lista));
+  }
+
+  Future<void> resolver(String huella,
+          {required bool crear, String? cuentaUuid}) =>
+      _isar.writeTxn(() async {
+        final lista = await leerPendientes();
+        final indice = lista.indexWhere((p) => p.huella == huella);
+        if (indice < 0) return;
+        final pendiente = lista.removeAt(indice);
+        if (crear) {
+          final cuenta = await AccountRepository(_isar)
+              .getByUuid(cuentaUuid ?? pendiente.cuentaUuid ?? '');
+          if (cuenta == null || cuenta.archived || cuenta.deletedAt != null) {
+            throw StateError('Selecciona una cuenta activa para este pago.');
+          }
+          await _crear(pendiente.pago, cuenta.id);
+        } else if (pendiente.movimientoUuid != null) {
+          final otro = await TransactionRepository(_isar)
+              .getByUuid(pendiente.movimientoUuid!);
+          if (otro == null ||
+              otro.deletedAt != null ||
+              otro.type != TransactionType.expense ||
+              otro.amountCents != pendiente.pago.cents) {
+            throw StateError(
+                'El gasto original ya no coincide. Revisa el pago antes de crearlo.');
+          }
+        }
+        await _guardarPendientes(lista);
+      });
+
+  Future<int> _crear(ParsedPayment p, int accountId) async {
     final merchant = p.merchant;
     var concept = merchant.isEmpty ? 'Pago con tarjeta' : merchant;
     int? categoryId;
@@ -121,22 +191,6 @@ class PaymentIngestService {
       }
     }
 
-    // Evita el doble apunte (p. ej. si ya lo creó una recurrente o a mano).
-    final day = DateTime(p.date.year, p.date.month, p.date.day);
-    final candidates =
-        await TransactionRepository(_isar).query(TransactionFilter(
-      // La consulta filtra por fecha efectiva; ampliar el margen permite
-      // recuperar gastos cuya fecha de cobro quedó aplazada al día siguiente.
-      from: day.subtract(const Duration(days: 7)),
-      to: p.date.add(const Duration(days: 7)),
-    ));
-    final dup = findPossibleDuplicate(candidates,
-        cents: p.cents, date: p.date, merchant: merchant);
-    if (dup != null) return false;
-
-    final accountId = await _resolveAccountId(s, p.card, cardRules);
-    if (accountId == null) return false; // sin cuenta no se puede imputar
-
     final txn = TransactionModel()
       ..type = TransactionType.expense
       ..amountCents = p.cents
@@ -145,15 +199,14 @@ class PaymentIngestService {
       ..date = p.date
       ..accountId = accountId
       ..categoryId = categoryId;
-    final id = await TransactionRepository(_isar).save(txn);
+    final id = await TransactionRepository(_isar).guardarEnTxn(txn);
 
     // Refuerza la memoria tienda → categoría cuando la categoría es fiable.
     if (categoryId != null && reliableCategory && merchant.isNotEmpty) {
-      await MerchantRuleRepository(_isar).remember(merchant, categoryId);
+      await MerchantRuleRepository(_isar).recordarEnTxn(merchant, categoryId);
     }
 
-    await _notify(id, p.cents, concept);
-    return true;
+    return id;
   }
 
   List<NotificationRule> _decodeRules(List<String> raw) {
@@ -205,20 +258,52 @@ class PaymentIngestService {
     return active.isEmpty ? null : active.first.id;
   }
 
-  String _hashOf(ParsedPayment p) {
-    final day = DateTime(p.date.year, p.date.month, p.date.day);
-    return '${p.cents}|${p.merchant.toLowerCase().trim()}|'
-        '${day.toIso8601String()}';
-  }
-
-  Future<void> _notify(int txnId, int cents, String concept) async {
+  Future<void> _notify(
+      int? txnId, int cents, String concept, bool ocultar) async {
     if (!await ensureNotificationsInitialized()) return;
     await localNotificationsPlugin.show(
-      id: _notifBase + (txnId % 1000000),
-      title: 'Gasto detectado',
-      body: '${Money(cents).format()} · $concept',
+      id: _notifBase + ((txnId ?? 0) % 1000000),
+      title: txnId == null ? 'Pago pendiente de revisión' : 'Gasto detectado',
+      body: txnId == null
+          ? 'Revísalo en Ajustes → Notificaciones de pago'
+          : ocultar
+              ? 'Importe oculto'
+              : '${Money(cents).format()} · $concept',
       notificationDetails: const NotificationDetails(android: _channel),
-      payload: 'payment:$txnId',
+      payload: txnId == null ? null : 'payment:$txnId',
     );
   }
+}
+
+/// Solo conserva referencias estables, incluso si se restaura otra copia local.
+class PagoPendiente {
+  const PagoPendiente(this.huella, this.pago, this.cuentaUuid,
+      this.movimientoUuid, this.fechaAnterior);
+  final String huella;
+  final ParsedPayment pago;
+  final String? cuentaUuid, movimientoUuid;
+  final DateTime? fechaAnterior;
+
+  Map<String, dynamic> toJson() => {
+        'huella': huella,
+        'cuenta': cuentaUuid,
+        'movimiento': movimientoUuid,
+        'anterior': fechaAnterior?.millisecondsSinceEpoch,
+        'fecha': pago.date.millisecondsSinceEpoch,
+        'importe': pago.cents,
+        'comercio': pago.merchant,
+        'tarjeta': pago.card
+      };
+  factory PagoPendiente.desdeJson(Map<String, dynamic> m) => PagoPendiente(
+      m['huella'] as String,
+      ParsedPayment(
+          cents: m['importe'] as int,
+          merchant: m['comercio'] as String,
+          card: m['tarjeta'] as String,
+          date: DateTime.fromMillisecondsSinceEpoch(m['fecha'] as int)),
+      m['cuenta'] as String?,
+      m['movimiento'] as String?,
+      m['anterior'] == null
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(m['anterior'] as int));
 }

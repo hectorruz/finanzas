@@ -27,26 +27,31 @@ void main() {
   late PaymentIngestService service;
   late int accountId;
 
-  /// Lo que devolverá el `drainBuffer` simulado en la próxima llamada.
+  /// Lo que devolverá el `pendingBuffer` simulado en la próxima llamada.
   List<Map<String, dynamic>> buffer = [];
 
-  /// Cuántas veces se ha drenado (el buffer real se vacía al leerlo).
+  /// Cuántas veces se ha drenado (el acuse retira cada captura).
   var drains = 0;
+  var fallarAcuse = false;
+  var secuencia = 0;
 
   setUp(() async {
     db = await openTestIsar();
     service = PaymentIngestService(db);
     buffer = [];
+    fallarAcuse = false;
     drains = 0;
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
       switch (call.method) {
-        case 'drainBuffer':
+        case 'pendingBuffer':
           drains++;
-          final data = jsonEncode(buffer);
-          buffer = []; // igual que el nativo: leer vacía
-          return data;
+          return jsonEncode(buffer);
+        case 'ackPayment':
+          if (fallarAcuse) throw PlatformException(code: 'fallo');
+          buffer.removeWhere((m) => m['id'] == call.arguments);
+          return null;
         case 'peekBuffer':
           return jsonEncode(buffer);
         default:
@@ -76,6 +81,7 @@ void main() {
     DateTime? at,
   }) =>
       {
+        'id': '${secuencia++}',
         'package': 'com.google.android.apps.walletnfcrel',
         'title': title,
         'text': text,
@@ -139,5 +145,60 @@ void main() {
     expect(await service.drainAndProcess(), 2);
     expect(await TransactionRepository(db).query(TransactionFilter()),
         hasLength(2));
+  });
+
+  test('dos compras iguales independientes y un reflejo móvil/reloj', () async {
+    final uno = walletPayment(
+        title: 'Tienda',
+        text: '23,45 € · Visa ••1234',
+        at: DateTime(2026, 1, 31, 8));
+    buffer = [
+      uno,
+      {...uno, 'id': 'wear'},
+      walletPayment(
+          title: 'Tienda',
+          text: '23,45 € · Visa ••5678',
+          at: DateTime(2026, 1, 31, 17))
+    ];
+    expect(await service.drainAndProcess(), 2);
+    expect(await AccountRepository(db).balanceCents(accountId), -4690);
+    expect(await service.leerPendientes(), isEmpty);
+    expect(buffer, isEmpty);
+  });
+
+  for (final crear in [true, false]) {
+    test('revisión persistente, decisión crear=$crear e idempotencia',
+        () async {
+      buffer = [
+        for (final min in [0, 1])
+          walletPayment(
+              title: 'Tienda',
+              text: '23,45 €',
+              at: DateTime(2026, 1, 31, 8, min))
+      ];
+      expect(await service.drainAndProcess(), 1);
+      final otro = PaymentIngestService(db);
+      final p = (await otro.leerPendientes()).single;
+      expect(await AccountRepository(db).balanceCents(accountId), -2345);
+      await Future.wait([
+        otro.resolver(p.huella, crear: crear),
+        service.resolver(p.huella, crear: crear)
+      ]);
+      expect(await service.leerPendientes(), isEmpty);
+      expect(await AccountRepository(db).balanceCents(accountId),
+          crear ? -4690 : -2345);
+    });
+  }
+
+  test('si el acuse falla se reintenta sin gastar dos veces', () async {
+    buffer = [walletPayment(title: 'Tienda', text: '23,45 €')];
+    fallarAcuse = true;
+    await expectLater(
+        service.drainAndProcess(), throwsA(isA<PlatformException>()));
+    expect(buffer, hasLength(1));
+    fallarAcuse = false;
+    expect(await service.drainAndProcess(), 0);
+    expect(buffer, isEmpty);
+    expect(await AccountRepository(db).balanceCents(accountId), -2345);
   });
 }

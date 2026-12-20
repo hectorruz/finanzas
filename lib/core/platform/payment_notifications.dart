@@ -6,12 +6,14 @@ import 'package:flutter/services.dart';
 /// cuándo se publicó), tal cual, sin interpretar.
 class CapturedNotification {
   const CapturedNotification({
+    this.id = '',
     required this.package,
     required this.title,
     required this.text,
     required this.postedAt,
   });
 
+  final String id;
   final String package;
   final String title;
   final String text;
@@ -71,9 +73,11 @@ class PaymentNotifications {
     }
   }
 
-  /// Vacía y devuelve las notificaciones pendientes de procesar.
-  static Future<List<CapturedNotification>> drainBuffer() =>
-      _readBuffer('drainBuffer');
+  static Future<List<CapturedNotification>> pendientes() =>
+      _readBuffer('pendingBuffer');
+
+  static Future<void> confirmar(String id) =>
+      _channel.invokeMethod<void>('ackPayment', id);
 
   /// Historial reciente para el visor/probador de reglas. **No** es lo mismo que
   /// lo pendiente: el engine de ingesta drena lo pendiente un segundo después de
@@ -90,6 +94,7 @@ class PaymentNotifications {
       return list.map((e) {
         final m = e as Map<String, dynamic>;
         return CapturedNotification(
+          id: m['id'] as String? ?? '',
           package: m['package'] as String? ?? '',
           title: m['title'] as String? ?? '',
           text: m['text'] as String? ?? '',
@@ -97,8 +102,6 @@ class PaymentNotifications {
               (m['postedAt'] as num?)?.toInt() ?? 0),
         );
       }).toList();
-    } on PlatformException {
-      return const [];
     } on MissingPluginException {
       return const [];
     }

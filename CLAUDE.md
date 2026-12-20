@@ -596,10 +596,10 @@ Cada teléfono concede su propio permiso Android y conserva sus huellas
 
 **Nativo (Android):** `PaymentNotificationListenerService.kt` es un
 `NotificationListenerService` que, para los paquetes configurados, bufferiza
-`título/texto/postedAt/paquete` en `SharedPreferences` (lista JSON, tope 200).
+`título/texto/postedAt/paquete` en `SharedPreferences` (lista JSON con identificador de captura).
 Vive fuera del engine de Flutter → captura pagos **aunque la app esté cerrada**.
 `MainActivity` expone el canal `com.example.finanzas/payments`
-(`isPermissionGranted`, `openListenerSettings`, `drainBuffer`, `peekBuffer`,
+(`isPermissionGranted`, `openListenerSettings`, `pendingBuffer`, `peekBuffer`,
 `setSourcePackages`); el puente Dart es
 `lib/core/platform/payment_notifications.dart` (tolerante a
 `MissingPluginException` en tests/no-Android). Los paquetes de origen se
@@ -622,8 +622,14 @@ es un pago". `known_supermarkets.dart` (Lidl/Mercadona/Dia → "Alimentación") 
 solo un *fallback*.
 
 **Ingesta (`payment_ingest_service.dart`):** `drainAndProcess()` drena el buffer,
-parsea con las reglas, deduplica por huella (`importe|comercio|día`) y con
-`findPossibleDuplicate`, y crea el gasto. **Categoría** (prioridad):
+compara una huella de paquete, instante, importe, comercio normalizado y tarjeta.
+Cada captura se confirma con `ackPayment` tras persistir en una sola transacción
+Isar la huella y el gasto o la revisión local en `AlmacenLocal`. Los reflejos con
+la misma huella son idempotentes. Se revisan gastos de la misma cuenta con
+importe y comercio compatibles en cinco minutos (±1 día civil para tickets o
+fechas sin hora), salvo tarjetas distintas. Los avisos sin cuenta también
+esperan revisión. Los pendientes no viajan por sync ni en copias JSON.
+En Wear, `ColaWear` serializa altas y acuses hasta publicar la lista persistida. **Categoría** (prioridad):
 1) `MerchantRule` de usuario (memoria **compartida con el OCR de tickets**);
 2) supermercado conocido; 3) `ReceiptParser.suggestCategory`. **Cuenta**:
 1) regla `cardAccountRules` que case la tarjeta; 2) `paymentDefaultAccountId`;
@@ -645,7 +651,7 @@ restricciones de background-start de Android 12+ no aplican. Cuatro cosas que no
 son obvias:
 
 - **El canal se registra en los dos engines** (`PaymentsChannel.kt`, compartido
-  con `MainActivity`). Si faltara en el headless, `drainBuffer()` daría
+  con `MainActivity`). Si faltara en el headless, `pendingBuffer()` daría
   `MissingPluginException`, el puente Dart lo degradaría a lista vacía y no se
   procesaría nada **sin decirlo**.
 - **`FlutterEngine(Context)` ya registra los plugins solo**: no hay que llamar a
@@ -659,8 +665,7 @@ son obvias:
   admite varios isolates pero **no** varios procesos (se corrompería).
 
 **Pendientes vs. historial (dos buffers):** el nativo guarda cada captura en dos
-listas. `KEY_BUFFER` son los **pendientes**, que el engine drena (y vacía) un
-segundo después de cada pago. `KEY_RECENT` (tope 50) es el **historial** que lee
+listas. `KEY_BUFFER` son los **pendientes**, que el engine lee y confirma individualmente. `KEY_RECENT` (tope 50) es el **historial** que lee
 `peekBuffer` para el visor y el probador de reglas de los ajustes: si el probador
 leyera de los pendientes saldría **siempre vacío** —el engine ya los drenó— y no
 habría forma de depurar una regla. Apagar el lector limpia los dos.
