@@ -29,10 +29,10 @@ class _MovementsFilterSheetState extends ConsumerState<MovementsFilterSheet> {
     _draft = ref.read(transactionFilterProvider);
     _queryController.text = _draft.query;
     if (_draft.minCents != null) {
-      _minController.text = (_draft.minCents! / 100).toStringAsFixed(2);
+      _minController.text = Money.paraEditar(_draft.minCents!);
     }
     if (_draft.maxCents != null) {
-      _maxController.text = (_draft.maxCents! / 100).toStringAsFixed(2);
+      _maxController.text = Money.paraEditar(_draft.maxCents!);
     }
   }
 
@@ -45,12 +45,19 @@ class _MovementsFilterSheetState extends ConsumerState<MovementsFilterSheet> {
   }
 
   void _apply() {
+    for (final limite in [_minController, _maxController]) {
+      final mensaje = Money.validarEntrada(limite.text, opcional: true);
+      if (mensaje != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(mensaje)));
+        return;
+      }
+    }
     final filter = _draft.copyWith(
       query: _queryController.text,
       minCents: Money.parseToCents(_minController.text),
       maxCents: Money.parseToCents(_maxController.text),
-      clearAmounts:
-          _minController.text.isEmpty && _maxController.text.isEmpty,
+      clearAmounts: _minController.text.isEmpty && _maxController.text.isEmpty,
     );
     ref.read(transactionFilterProvider.notifier).state = filter;
     Navigator.of(context).pop();
@@ -67,15 +74,18 @@ class _MovementsFilterSheetState extends ConsumerState<MovementsFilterSheet> {
       maxChildSize: 0.95,
       builder: (_, controller) => ListView(
         controller: controller,
-        padding: EdgeInsets.fromLTRB(16, 0, 16,
-            24 + MediaQuery.viewInsetsOf(context).bottom +
+        padding: EdgeInsets.fromLTRB(
+            16,
+            0,
+            16,
+            24 +
+                MediaQuery.viewInsetsOf(context).bottom +
                 MediaQuery.paddingOf(context).bottom),
         children: [
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text('Filtros',
-                  style: Theme.of(context).textTheme.titleLarge),
+              Text('Filtros', style: Theme.of(context).textTheme.titleLarge),
               TextButton(
                 onPressed: () {
                   setState(() => _draft = const TransactionFilter());
@@ -214,8 +224,7 @@ class _MovementsFilterSheetState extends ConsumerState<MovementsFilterSheet> {
                   value: TransactionSort.amountAsc,
                   child: Text('Importe (menor primero)')),
             ],
-            onChanged: (v) => setState(
-                () => _draft = _draft.copyWith(sort: v)),
+            onChanged: (v) => setState(() => _draft = _draft.copyWith(sort: v)),
           ),
           const SizedBox(height: 24),
           FilledButton(
@@ -232,8 +241,7 @@ class _MovementsFilterSheetState extends ConsumerState<MovementsFilterSheet> {
 
   Widget _label(String text) => Padding(
         padding: const EdgeInsets.only(bottom: 8),
-        child: Text(text,
-            style: const TextStyle(fontWeight: FontWeight.w600)),
+        child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
       );
 
   String _typeLabel(TransactionType t) => switch (t) {

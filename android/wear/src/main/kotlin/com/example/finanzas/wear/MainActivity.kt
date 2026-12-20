@@ -604,7 +604,7 @@ internal fun MovementEditor(
                 value = amountText,
                 keyboardType = KeyboardType.Decimal,
                 onValueChange = {
-                    if (it.length <= 18) amountText = it
+                    amountText = it
                 },
                 tag = "amount_input",
             )

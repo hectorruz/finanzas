@@ -155,8 +155,7 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
                 _Banner(
                   color: Colors.orange,
                   icon: Icons.warning_amber,
-                  text:
-                      'Ya existe un gasto de ${_totalCents ~/ 100} € en una fecha '
+                  text: 'Ya existe un gasto del mismo importe en una fecha '
                       'parecida ("${dup.concept}"). ¿Es un duplicado?',
                 ),
               ],
@@ -175,6 +174,7 @@ class _WebReceiptDialogState extends ConsumerState<WebReceiptDialog> {
               ),
               const SizedBox(height: 12),
               WebAmountField(
+                ocultar: ref.watch(webHideAmountsProvider),
                 label: lowTotal ? 'Total (revisar)' : 'Total',
                 initialCents: _totalCents == 0 ? null : _totalCents,
                 onChangedCents: (c) => setState(() => _totalCents = c ?? 0),

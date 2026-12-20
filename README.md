@@ -36,6 +36,10 @@ propio para sincronizar con otro móvil por Wi-Fi y para usar la app desde el na
 
 ---
 
+### Cómo introducir importes
+
+En móvil, web y reloj puedes escribir `1234`, `12,3`, `12,34` o `12.34`. Si agrupas los miles, indica también los decimales, como en `1.234,50`, `1 234,50` o `1,234.50`. Las entradas ambiguas como `1.234` y `1,005` se rechazan para que puedas corregirlas antes de guardar. Se admiten saldos iniciales negativos en cuentas bancarias, efectivo e inversiones.
+
 ## ⚙️ Puesta en marcha
 
 ### Requisitos

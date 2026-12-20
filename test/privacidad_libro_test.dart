@@ -69,6 +69,22 @@ void main() {
     sinImportes(tester);
     expect(find.byType(Slider), findsNothing);
     expect(find.textContaining('simulador'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar objetivo'), findsOneWidget);
+    final campos = tester.widgetList<EditableText>(find.byType(EditableText));
+    expect(campos.where((c) => c.obscureText), hasLength(2));
+    expect(find.bySemanticsLabel(RegExp(r'12,34|98,76|86,42|45,67')),
+        findsNothing);
+    final arbol = tester
+        .binding.renderViews.single.owner!.semanticsOwner!.rootSemanticsNode!
+        .toStringDeep();
+    expect(arbol, isNot(matches(RegExp(r'12,34|98,76|86,42|45,67'))));
+    await tester.ensureVisible(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancelar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar objetivo'), findsNothing);
     contenedor.read(webHideAmountsProvider.notifier).state = false;
     await tester.pumpAndSettle();
     expect(find.byType(Slider), findsOneWidget);

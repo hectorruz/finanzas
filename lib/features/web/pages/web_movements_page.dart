@@ -525,10 +525,10 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
     super.initState();
     final f = ref.read(webTxFilterProvider);
     if (f.minCents != null) {
-      _min.text = (f.minCents! / 100).toStringAsFixed(2).replaceAll('.', ',');
+      _min.text = Money.paraEditar(f.minCents!);
     }
     if (f.maxCents != null) {
-      _max.text = (f.maxCents! / 100).toStringAsFixed(2).replaceAll('.', ',');
+      _max.text = Money.paraEditar(f.maxCents!);
     }
   }
 
@@ -605,26 +605,40 @@ class _FilterBarState extends ConsumerState<_FilterBar> {
           // Rango de importe
           SizedBox(
             width: 110,
-            child: TextField(
+            child: TextFormField(
               controller: _min,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (v) => Money.validarEntrada(v, opcional: true) == null
+                  ? null
+                  : 'Ej. 12,34',
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               decoration:
                   const InputDecoration(isDense: true, labelText: 'Mín €'),
-              onChanged: (v) =>
-                  _update((x) => x.copyWith(minCents: Money.parseToCents(v))),
+              onChanged: (v) {
+                if (Money.validarEntrada(v, opcional: true) == null) {
+                  _update((x) => x.copyWith(minCents: Money.parseToCents(v)));
+                }
+              },
             ),
           ),
           SizedBox(
             width: 110,
-            child: TextField(
+            child: TextFormField(
               controller: _max,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              validator: (v) => Money.validarEntrada(v, opcional: true) == null
+                  ? null
+                  : 'Ej. 12,34',
               keyboardType:
                   const TextInputType.numberWithOptions(decimal: true),
               decoration:
                   const InputDecoration(isDense: true, labelText: 'Máx €'),
-              onChanged: (v) =>
-                  _update((x) => x.copyWith(maxCents: Money.parseToCents(v))),
+              onChanged: (v) {
+                if (Money.validarEntrada(v, opcional: true) == null) {
+                  _update((x) => x.copyWith(maxCents: Money.parseToCents(v)));
+                }
+              },
             ),
           ),
           const _VDiv(),

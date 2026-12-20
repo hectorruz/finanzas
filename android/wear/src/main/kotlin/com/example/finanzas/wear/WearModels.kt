@@ -122,7 +122,7 @@ data class WearDraft(
     }
 
     fun validationError(snapshot: WearSnapshot): String? {
-        if (amountCents == null || amountCents <= 0) return "Introduce un importe válido"
+        if (amountCents == null || amountCents <= 0) return "Usa 1234 o 12,34. Máximo dos decimales y mayor que cero."
         val account = snapshot.accounts.firstOrNull {
             it.uuid == accountUuid && !it.archived
         } ?: return "Selecciona una cuenta"
@@ -358,26 +358,28 @@ object WearJson {
     )
 }
 
+// El límite es también exacto en el cliente web. Mantener la misma gramática
+// de Money.parseToCents, incluidos los miles con decimales explícitos.
+private val formatoImporte = Regex(
+    """(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?: [0-9]{3})+[.,][0-9]{1,2}|[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}|[0-9]{1,3}(?:,[0-9]{3})+\.[0-9]{1,2})"""
+)
+
 fun parseAmountToCents(input: String): Long? {
-    val compact = input.trim().replace(" ", "").replace(Regex("[^0-9,.]"), "")
-    if (compact.isBlank()) return null
-    val separator = maxOf(compact.lastIndexOf(','), compact.lastIndexOf('.'))
-    val wholeRaw: String
-    val decimalsRaw: String
-    if (separator < 0) {
-        wholeRaw = compact
-        decimalsRaw = ""
-    } else {
-        wholeRaw = compact.substring(0, separator)
-        decimalsRaw = compact.substring(separator + 1)
-        if (decimalsRaw.length > 2) return null
+    var texto = input.trim()
+    val negativo = texto.startsWith("-")
+    if (negativo) texto = texto.drop(1).trimStart()
+    texto = when {
+        texto.startsWith("€") -> texto.drop(1).trimStart()
+        texto.endsWith("€") -> texto.dropLast(1).trimEnd()
+        else -> texto
     }
-    val wholeDigits = wholeRaw.filter(Char::isDigit).ifEmpty { "0" }
-    if (wholeDigits.length > 16) return null
-    val units = wholeDigits.toLongOrNull() ?: return null
-    val decimals = decimalsRaw.padEnd(2, '0').ifEmpty { "00" }.toLongOrNull() ?: return null
-    // El límite de 16 dígitos anterior garantiza que esta operación cabe en Long.
-    return units * 100L + decimals
+    if (!formatoImporte.matches(texto)) return null
+    val coma = maxOf(texto.lastIndexOf(','), texto.lastIndexOf('.'))
+    val unidades = if (coma < 0) texto else texto.take(coma).filter(Char::isDigit)
+    val fraccion = if (coma < 0) "00" else texto.substring(coma + 1).padEnd(2, '0')
+    val valor = (unidades + fraccion).toLongOrNull() ?: return null
+    if (valor > 9007199254740991L) return null
+    return if (negativo) -valor else valor
 }
 
 fun formatMovementAmount(

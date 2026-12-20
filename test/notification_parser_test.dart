@@ -40,6 +40,12 @@ void main() {
       expect(r.merchant, 'El Corte Inglés');
     });
 
+    test('separadores de miles explícitos y avisos ambiguos', () {
+      expect(wallet('Tienda', '1 234,56 €')?.cents, 123456);
+      expect(wallet('Tienda', '1.234 €'), isNull);
+      expect(wallet('Tienda', '1,005 €'), isNull);
+    });
+
     test('importe entero sin decimales junto al símbolo', () {
       final r = wallet('Repsol', 'Pago de 40 € en Repsol');
       expect(r!.cents, 4000);

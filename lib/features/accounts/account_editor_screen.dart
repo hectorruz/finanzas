@@ -463,6 +463,7 @@ class _AccountEditorScreenState extends ConsumerState<AccountEditorScreen> {
                       AccountType.treasuryBill => 'Precio de compra',
                       _ => 'Saldo inicial',
                     },
+                    negativos: !isDepositOrBill,
                     initialCents: _initialCents == 0 ? null : _initialCents,
                     onChangedCents: (c) =>
                         setState(() => _initialCents = c ?? 0),

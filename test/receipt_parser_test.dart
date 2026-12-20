@@ -194,6 +194,7 @@ void main() {
 
     test('separador de miles', () {
       expect(ReceiptParser.detectTotalCents(['TOTAL 1.234,56']), 123456);
+      expect(ReceiptParser.detectTotalCents(['TOTAL 1 234,56']), 123456);
     });
 
     test('puntos de relleno pegados al importe', () {

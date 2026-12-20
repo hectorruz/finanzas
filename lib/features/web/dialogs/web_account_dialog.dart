@@ -119,7 +119,10 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
     });
   }
 
+  final _formulario = GlobalKey<FormState>();
+
   Future<void> _save() async {
+    if (!_formulario.currentState!.validate()) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Pon un nombre');
@@ -313,6 +316,7 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
       const SizedBox(height: 8),
       WebAmountField(
         label: 'Importe nominal (al vencimiento)',
+        opcional: true,
         initialCents: _nominalCents == 0 ? null : _nominalCents,
         onChangedCents: (c) => setState(() => _nominalCents = c ?? 0),
       ),
@@ -354,7 +358,10 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Form(key: _formulario, child: _contenido(context));
+
+  Widget _contenido(BuildContext context) {
     final accounts = ref.watch(webAccountsProvider).valueOrNull ?? const [];
     final exclude = widget.existing == null
         ? <int>{}
@@ -449,6 +456,9 @@ class _WebAccountDialogState extends ConsumerState<WebAccountDialog> {
                   AccountType.treasuryBill => 'Precio de compra',
                   _ => 'Saldo inicial',
                 },
+                opcional: true,
+                negativos: _type != AccountType.deposit &&
+                    _type != AccountType.treasuryBill,
                 initialCents: _initialCents == 0 ? null : _initialCents,
                 onChangedCents: (c) => setState(() => _initialCents = c ?? 0),
               ),

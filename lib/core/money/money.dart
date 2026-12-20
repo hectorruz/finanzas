@@ -24,41 +24,55 @@ class Money implements Comparable<Money> {
     return Money((amount * 100).round(), currency: currency);
   }
 
-  /// Parsea texto introducido por el usuario en céntimos.
-  ///
-  /// Acepta separador decimal coma o punto y separadores de miles. Devuelve
-  /// `null` si el texto no es un importe válido.
-  /// Ejemplos: "12,34" -> 1234 · "1.234,50" -> 123450 · "5" -> 500.
+  /// El mayor entero exacto común a Dart nativo, JavaScript y Wear.
+  static const maxCents = 9007199254740991;
+  static const ayudaImporte = 'Usa 1234 o 12,34. Máximo dos decimales.';
+
+  // Si hay miles se exige el separador decimal opuesto. Así "1.234"
+  // no cambia de significado según el idioma del dispositivo.
+  static final _importe = RegExp(
+    r'^(?:[0-9]+(?:[.,][0-9]{1,2})?|[0-9]{1,3}(?: [0-9]{3})+[.,][0-9]{1,2}|[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}|[0-9]{1,3}(?:,[0-9]{3})+\.[0-9]{1,2})$',
+  );
+
   static int? parseToCents(String input) {
-    var text = input.trim();
-    if (text.isEmpty) return null;
-
-    final negative = text.startsWith('-');
-    if (negative) text = text.substring(1);
-
-    // Eliminar símbolos de divisa y espacios.
-    text = text.replaceAll(RegExp(r'[^\d.,]'), '');
-    if (text.isEmpty) return null;
-
-    final lastComma = text.lastIndexOf(',');
-    final lastDot = text.lastIndexOf('.');
-
-    String normalized;
-    if (lastComma == -1 && lastDot == -1) {
-      // Sin separador decimal: son unidades enteras.
-      normalized = '$text.00';
-    } else {
-      // El separador decimal es el último que aparezca (coma o punto).
-      final decimalSep = lastComma > lastDot ? ',' : '.';
-      final thousandsSep = decimalSep == ',' ? '.' : ',';
-      normalized =
-          text.replaceAll(thousandsSep, '').replaceAll(decimalSep, '.');
+    var texto = input.trim();
+    final negativo = texto.startsWith('-');
+    if (negativo) texto = texto.substring(1).trimLeft();
+    if (texto.startsWith('€')) {
+      texto = texto.substring(1).trimLeft();
+    } else if (texto.endsWith('€')) {
+      texto = texto.substring(0, texto.length - 1).trimRight();
     }
+    if (!_importe.hasMatch(texto)) return null;
+    final coma = texto.lastIndexOf(RegExp('[.,]'));
+    final unidades = coma < 0
+        ? texto
+        : texto.substring(0, coma).replaceAll(RegExp('[., ]'), '');
+    final fraccion =
+        coma < 0 ? '00' : texto.substring(coma + 1).padRight(2, '0');
+    final digitos = '$unidades$fraccion'.replaceFirst(RegExp('^0+'), '');
+    if (digitos.isEmpty) return 0;
+    if (digitos.length > 16) return null;
+    final valor = int.tryParse(digitos);
+    if (valor == null || valor > maxCents) return null;
+    return negativo ? -valor : valor;
+  }
 
-    final value = double.tryParse(normalized);
-    if (value == null) return null;
-    final cents = (value * 100).round();
-    return negative ? -cents : cents;
+  /// Texto editable sin conversión intermedia a coma flotante.
+  static String paraEditar(int centimos) {
+    final digitos = centimos.toString().replaceFirst('-', '').padLeft(3, '0');
+    final corte = digitos.length - 2;
+    return '${centimos < 0 ? '-' : ''}${digitos.substring(0, corte)},${digitos.substring(corte)}';
+  }
+
+  static String? validarEntrada(String? texto,
+      {bool opcional = false, bool negativos = false}) {
+    if (opcional && (texto ?? '').trim().isEmpty) return null;
+    final valor = parseToCents(texto ?? '');
+    if (valor == null) return ayudaImporte;
+    if (!negativos && valor < 0) return 'El importe no admite negativos.';
+    if (!opcional && valor == 0) return 'Introduce un importe mayor que cero.';
+    return null;
   }
 
   double get asDouble => cents / 100.0;
@@ -66,8 +80,10 @@ class Money implements Comparable<Money> {
   bool get isNegative => cents < 0;
   bool get isZero => cents == 0;
 
-  Money operator +(Money other) => Money(cents + other.cents, currency: currency);
-  Money operator -(Money other) => Money(cents - other.cents, currency: currency);
+  Money operator +(Money other) =>
+      Money(cents + other.cents, currency: currency);
+  Money operator -(Money other) =>
+      Money(cents - other.cents, currency: currency);
   Money operator -() => Money(-cents, currency: currency);
 
   @override

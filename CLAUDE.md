@@ -1019,6 +1019,19 @@ parseo, orden), **extrae la lógica a una función pura** en su propio fichero y
 testéala ahí; es el patrón que sigue todo el repo (`backup_planner.dart`,
 `notification_planner.dart`, `deposit_math.dart`, `sync_qr.dart`, `regex_help.dart`…).
 
+### Entrada de importes
+
+`Money.parseToCents` y `parseAmountToCents` de Wear convierten dígitos a
+céntimos. Admiten coma o punto con uno o dos decimales. Los grupos de miles
+deben ser de tres cifras con separador uniforme (punto, coma o espacio) y
+decimales explícitos. El tope es 9 007 199 254 740 991 céntimos para conservar
+la exactitud al cruzar la API web. Los formularios distinguen un campo
+opcional vacío de una entrada inválida. El OCR y el lector de pagos conservan
+la extracción específica de cada fuente y usan el mismo conversor.
+La calculadora opera con fracciones de enteros y redondea una vez al confirmar
+o pulsar igual. Las pruebas comunes de importes viven en `money_test.dart`
+y `WearModelsTest.kt`.
+
 ### Money handling
 
 All monetary amounts are stored and computed as **integer cents** (`amountCents`, `totalCents`, `buyPriceCents`, …). `Money` (`lib/core/money/money.dart`) is the value object for parsing user input (`Money.parseToCents`) and formatting output (`money.format()`). Never use `double` for money arithmetic.

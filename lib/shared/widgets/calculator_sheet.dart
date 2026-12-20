@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../core/money/money.dart';
+import '../../core/money/calculadora.dart';
 
 /// Abre una calculadora en una hoja inferior y devuelve el resultado en
 /// **céntimos** (o `null` si se cancela). Pensada para rellenar campos de
@@ -33,13 +34,11 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
   void initState() {
     super.initState();
     final initial = widget.initialCents;
-    _expr = (initial == null || initial == 0)
-        ? ''
-        : (initial / 100).toStringAsFixed(2).replaceAll('.', ',');
+    _expr = (initial == null || initial == 0) ? '' : Money.paraEditar(initial);
   }
 
   /// Valor evaluado del expresión actual, o `null` si aún no es válida.
-  double? get _result => _evaluate(_expr);
+  int? get _result => evaluarCentimos(_expr);
 
   void _append(String token) {
     setState(() => _expr += token);
@@ -62,27 +61,25 @@ class _CalculatorSheetState extends State<_CalculatorSheet> {
   void _confirm() {
     final r = _result;
     if (r == null) return;
-    Navigator.of(context).pop((r * 100).round());
+    Navigator.of(context).pop(r);
   }
 
-  String _formatNumber(double value) {
+  String _formatNumber(int value) {
     // Sin decimales innecesarios: 5.0 -> "5", 5.5 -> "5,5".
-    var text = value.toStringAsFixed(2);
+    var text = Money.paraEditar(value);
     if (text.endsWith('00')) {
       text = text.substring(0, text.length - 3);
     } else if (text.endsWith('0')) {
       text = text.substring(0, text.length - 1);
     }
-    return text.replaceAll('.', ',');
+    return text;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final result = _result;
-    final preview = result == null
-        ? ''
-        : Money((result * 100).round()).format();
+    final preview = result == null ? '' : Money(result).format();
 
     return SafeArea(
       child: Padding(
@@ -223,123 +220,4 @@ class _CalcButton extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Evalúa una expresión aritmética (`+ − × ÷`, paréntesis, decimales con coma o
-/// punto). Devuelve `null` si la expresión no es válida o está incompleta.
-double? _evaluate(String input) {
-  final normalized = input
-      .replaceAll('×', '*')
-      .replaceAll('÷', '/')
-      .replaceAll('−', '-')
-      .replaceAll(',', '.');
-  if (normalized.trim().isEmpty) return null;
-  try {
-    final parser = _ExprParser(normalized);
-    return parser.parse();
-  } catch (_) {
-    return null;
-  }
-}
-
-/// Analizador descendente recursivo con precedencia:
-/// `expr := term (('+'|'-') term)*`,
-/// `term := factor (('*'|'/') factor)*`,
-/// `factor := number | ('-'|'+') factor | '(' expr ')'`.
-class _ExprParser {
-  _ExprParser(this.s);
-
-  final String s;
-  int _pos = 0;
-
-  double parse() {
-    final value = _parseExpr();
-    _skipSpaces();
-    if (_pos != s.length) throw const FormatException('sobra texto');
-    if (value.isNaN || value.isInfinite) throw const FormatException('inválido');
-    return value;
-  }
-
-  void _skipSpaces() {
-    while (_pos < s.length && s[_pos] == ' ') {
-      _pos++;
-    }
-  }
-
-  double _parseExpr() {
-    var value = _parseTerm();
-    while (true) {
-      _skipSpaces();
-      if (_pos >= s.length) break;
-      final c = s[_pos];
-      if (c == '+') {
-        _pos++;
-        value += _parseTerm();
-      } else if (c == '-') {
-        _pos++;
-        value -= _parseTerm();
-      } else {
-        break;
-      }
-    }
-    return value;
-  }
-
-  double _parseTerm() {
-    var value = _parseFactor();
-    while (true) {
-      _skipSpaces();
-      if (_pos >= s.length) break;
-      final c = s[_pos];
-      if (c == '*') {
-        _pos++;
-        value *= _parseFactor();
-      } else if (c == '/') {
-        _pos++;
-        value /= _parseFactor();
-      } else {
-        break;
-      }
-    }
-    return value;
-  }
-
-  double _parseFactor() {
-    _skipSpaces();
-    if (_pos >= s.length) throw const FormatException('fin inesperado');
-    final c = s[_pos];
-    if (c == '-') {
-      _pos++;
-      return -_parseFactor();
-    }
-    if (c == '+') {
-      _pos++;
-      return _parseFactor();
-    }
-    if (c == '(') {
-      _pos++;
-      final value = _parseExpr();
-      _skipSpaces();
-      if (_pos >= s.length || s[_pos] != ')') {
-        throw const FormatException('falta )');
-      }
-      _pos++;
-      return value;
-    }
-    return _parseNumber();
-  }
-
-  double _parseNumber() {
-    _skipSpaces();
-    final start = _pos;
-    while (_pos < s.length && (_isDigit(s[_pos]) || s[_pos] == '.')) {
-      _pos++;
-    }
-    if (_pos == start) throw const FormatException('se esperaba número');
-    final value = double.tryParse(s.substring(start, _pos));
-    if (value == null) throw const FormatException('número inválido');
-    return value;
-  }
-
-  bool _isDigit(String c) => c.codeUnitAt(0) >= 48 && c.codeUnitAt(0) <= 57;
 }

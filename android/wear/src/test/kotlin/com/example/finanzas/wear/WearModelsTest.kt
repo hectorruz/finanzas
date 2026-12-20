@@ -226,4 +226,20 @@ class WearModelsTest {
         assertEquals(fecha.plusDays(1), borrador.copy(date = fecha.plusDays(1)).instante()
             .atZone(java.time.ZoneId.systemDefault()).toLocalDate())
     }
+
+    @Test
+    fun formatoComunDeImportes() {
+        for (texto in listOf("1.234", "1,005", "1.23,00", "12,34,56", "1.234.567", "1a2",
+            "--5", "12,", "1.000,123", "90071992547409,92", "9999999999999999999999")) {
+            assertNull(texto, parseAmountToCents(texto))
+        }
+        assertEquals(123400L, parseAmountToCents("1234"))
+        assertEquals(123456L, parseAmountToCents("1 234,56"))
+        assertEquals(1230L, parseAmountToCents("12,3"))
+        assertEquals(1234L, parseAmountToCents("12.34"))
+        assertEquals(123450L, parseAmountToCents("1,234.50"))
+        assertEquals(9007199254740991L, parseAmountToCents("90071992547409,91"))
+        assertEquals(-350L, parseAmountToCents("-3,50"))
+        assertTrue(WearDraft(amountCents = -350, accountUuid = "account").validationError(snapshot) != null)
+    }
 }

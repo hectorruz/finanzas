@@ -5,7 +5,7 @@ Estado registrado el 20 de diciembre de 2026. Los números de caso remiten a la 
 | Fase | Alcance | Estado |
 | --- | --- | --- |
 | 1 | Protección y recuperación de datos | Implementada y probada localmente. Pendiente de comprobaciones físicas y cierre de versión |
-| 2 | Integridad del libro de movimientos | En curso en `codex/fase-2-integridad-movimientos` |
+| 2 | Integridad del libro de movimientos | Implementada y probada localmente. Pendiente de comprobaciones físicas |
 | 3 | Calendario y presentación | Propuesta pendiente de iniciar |
 | 4 | Funciones nuevas | Propuesta pendiente de iniciar |
 
@@ -27,15 +27,19 @@ Para cerrar la versión queda comprobar con dos móviles y un reloj físicos y c
 
 ## Fase 2 · Integridad del libro de movimientos
 
-| Prioridad propuesta | Trabajo | Criterio de aceptación |
-| --- | --- | --- |
-| Alta | Detección de pagos duplicados entre móvil, reloj y tickets · caso 03 | Dos compras iguales e independientes se conservan. Un mismo aviso repetido genera un solo gasto. Las coincidencias dudosas se pueden revisar |
-| Alta | Cuentas borradas en saldos e informes y recurrentes sin cuenta válida · casos 05 y 06 | Una cuenta eliminada queda fuera de totales e informes. Una regla sin origen válido se pausa con un motivo visible |
-| Alta | Transferencias en lote, fecha de cobro y edición desde Wear · casos 09–11 | Rechazar el lote si crea una transferencia a la misma cuenta. Conservar día, hora y fecha de cobro si la edición no los afecta |
-| Alta | Privacidad en Tickets y Objetivos web · casos 13 y 14 | El modo privacidad cubre cifras, cuotas, el simulador y sus textos accesibles |
-| Por definir | Formato de entrada de dinero · caso 15 | Acordar cómo tratar entradas ambiguas y convertir dígitos en céntimos de forma coherente en móvil, web y reloj |
+Implementación en `codex/fase-2-integridad-movimientos`, desde `92cf7db`. Se mantienen la versión y los contratos de la fase 1.
 
-Usar un historial de prueba común y comparar resultados de móvil, web y Wear. Incorporar el caso de confirmaciones simultáneas de la cola de Wear cuando se trabaje en pagos y reintentos. La pérdida de la cuenta del ticket durante restauración, caso 12, ya está cubierta en la fase 1.
+| Commit | Resultado |
+| --- | --- |
+| `be61953` | Caso 03. Huella por aviso, revisión local sin mover el saldo, detector compartido de tickets, acuses persistentes y cola de Wear serializada |
+| `d1cb498` | Casos 05 y 06. Saldos e informes sin cuentas eliminadas, pausa por borrado o archivo y confirmación de fecha al reactivar. Las referencias en tránsito esperan la cuenta por UUID |
+| `b7ff56b` | Casos 09–11. Lotes atómicos con filas conflictivas, conservación del cobro y de la hora al editar desde Wear |
+| `644333c` | Casos 13 y 14. Importes y textos accesibles protegidos en Tickets y Objetivos web. Simulador desactivado al ocultar importes |
+| `fix(importes)` (este commit) | Caso 15. Entrada exacta de céntimos en las tres plataformas, miles con decimales explícitos y rechazo de entradas ambiguas |
+
+**Comprobaciones locales.** Pasaron 389 pruebas Flutter, 1 nativa del móvil, 11 de Wear y 16 del actualizador con JDK 17. Se regeneró Isar y compiló la webapp. El análisis conserva las 2 advertencias por importaciones sin uso y los 31 avisos informativos de partida. La prueba de historial común en `web_api_test.dart` contrasta el repositorio móvil, la API HTTP y los comandos y el snapshot de Wear. El caso 12 continúa cubierto por las pruebas de restauración.
+
+**Comprobaciones pendientes.** En móvil y reloj físicos, repetir una notificación reflejada con el lector en segundo plano, hacer dos compras independientes, revisar una coincidencia tras reiniciar y confirmar varias órdenes tras recuperar la conexión. Verificar la pausa y reactivación con dos móviles vinculados, los informes exportados y la privacidad con TalkBack y lector de pantalla en el navegador. Si una regla espera su cuenta de origen, completar la sincronización antes de exportar una copia. No se ha cerrado ni publicado ninguna versión.
 
 ## Fase 3 · Calendario y presentación
 
@@ -63,4 +67,4 @@ Los hallazgos transversales de rendimiento, transporte LAN, privacidad y manteni
 
 ## Continuar en otro chat
 
-Abre el proyecto Finanzas y usa una indicación como «Lee `AGENTS.md` y `docs/fases.md` y prepara la fase 2». Comprueba la rama, el estado del árbol y qué commits están integrados antes de editar. El ajuste local de `analysis_options.yaml` quedó incorporado en `92cf7db`. Actualiza esta hoja al iniciar o cerrar una fase, con los commits, resultados y comprobaciones pendientes.
+Abre el proyecto Finanzas y usa una indicación como «Lee `AGENTS.md` y `docs/fases.md` y prepara la fase 3». Comprueba la rama, el estado del árbol y qué commits están integrados antes de editar. El ajuste local de `analysis_options.yaml` quedó incorporado en `92cf7db`. Actualiza esta hoja al iniciar o cerrar una fase, con los commits, resultados y comprobaciones pendientes.

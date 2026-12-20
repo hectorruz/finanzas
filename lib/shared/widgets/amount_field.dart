@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/money/money.dart';
 import 'calculator_sheet.dart';
@@ -16,6 +15,7 @@ class AmountField extends StatefulWidget {
     this.label = 'Importe',
     this.autofocus = false,
     this.allowZero = false,
+    this.negativos = false,
   });
 
   final int? initialCents;
@@ -23,6 +23,7 @@ class AmountField extends StatefulWidget {
   final String label;
   final bool autofocus;
   final bool allowZero;
+  final bool negativos;
 
   @override
   State<AmountField> createState() => _AmountFieldState();
@@ -36,9 +37,7 @@ class _AmountFieldState extends State<AmountField> {
     super.initState();
     final initial = widget.initialCents;
     _controller = TextEditingController(
-      text: initial == null
-          ? ''
-          : (initial / 100).toStringAsFixed(2).replaceAll('.', ','),
+      text: initial == null ? '' : Money.paraEditar(initial),
     );
   }
 
@@ -54,20 +53,25 @@ class _AmountFieldState extends State<AmountField> {
       initialCents: Money.parseToCents(_controller.text),
     );
     if (cents == null || !mounted) return;
-    final text = (cents / 100).toStringAsFixed(2).replaceAll('.', ',');
+    final text = Money.paraEditar(cents);
     setState(() => _controller.text = text);
-    widget.onChangedCents(cents);
+    _cambio(text);
   }
+
+  String? _validar(String? texto) => Money.validarEntrada(texto,
+      opcional: widget.allowZero, negativos: widget.negativos);
+
+  void _cambio(String texto) => widget.onChangedCents(
+      _validar(texto) == null ? Money.parseToCents(texto) : null);
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: _controller,
       autofocus: widget.autofocus,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [
-        FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-      ],
+      keyboardType: TextInputType.numberWithOptions(
+          decimal: true, signed: widget.negativos),
+      autovalidateMode: AutovalidateMode.onUserInteraction,
       decoration: InputDecoration(
         labelText: widget.label,
         suffixText: '€',
@@ -78,18 +82,8 @@ class _AmountFieldState extends State<AmountField> {
           onPressed: _openCalculator,
         ),
       ),
-      validator: (value) {
-        final text = value ?? '';
-        if (widget.allowZero && text.trim().isEmpty) return null;
-        final cents = Money.parseToCents(text);
-        if (widget.allowZero) {
-          if (cents == null) return 'Introduce un importe válido';
-        } else {
-          if (cents == null || cents <= 0) return 'Introduce un importe válido';
-        }
-        return null;
-      },
-      onChanged: (value) => widget.onChangedCents(Money.parseToCents(value)),
+      validator: _validar,
+      onChanged: _cambio,
     );
   }
 }

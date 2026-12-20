@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../core/money/money.dart';
 
@@ -14,12 +13,16 @@ class WebAmountField extends StatefulWidget {
     this.label = 'Importe',
     this.autofocus = false,
     this.controller,
+    this.opcional = false,
+    this.ocultar = false,
+    this.negativos = false,
   });
 
   final int? initialCents;
   final ValueChanged<int?> onChangedCents;
   final String label;
   final bool autofocus;
+  final bool opcional, negativos, ocultar;
 
   /// Controlador opcional (si el diálogo necesita leer/limpiar el texto).
   final TextEditingController? controller;
@@ -38,8 +41,7 @@ class _WebAmountFieldState extends State<WebAmountField> {
     _controller = widget.controller ?? TextEditingController();
     _ownsController = widget.controller == null;
     if (widget.initialCents != null && _controller.text.isEmpty) {
-      _controller.text =
-          (widget.initialCents! / 100).toStringAsFixed(2).replaceAll('.', ',');
+      _controller.text = Money.paraEditar(widget.initialCents!);
     }
   }
 
@@ -51,17 +53,24 @@ class _WebAmountFieldState extends State<WebAmountField> {
 
   @override
   Widget build(BuildContext context) {
-    return TextField(
+    String? validar(String? texto) => Money.validarEntrada(texto,
+        opcional: widget.opcional, negativos: widget.negativos);
+    return TextFormField(
       controller: _controller,
+      obscureText: widget.ocultar,
+      enableSuggestions: false,
       autofocus: widget.autofocus,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[\d.,]'))],
+      keyboardType: TextInputType.numberWithOptions(
+          decimal: true, signed: widget.negativos),
+      autovalidateMode: AutovalidateMode.onUserInteraction,
+      validator: validar,
       decoration: InputDecoration(
         labelText: widget.label,
         suffixText: '€',
         prefixIcon: const Icon(Icons.euro),
       ),
-      onChanged: (v) => widget.onChangedCents(Money.parseToCents(v)),
+      onChanged: (v) => widget
+          .onChangedCents(validar(v) == null ? Money.parseToCents(v) : null),
     );
   }
 }

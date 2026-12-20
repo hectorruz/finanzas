@@ -60,7 +60,10 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
         deadline: _deadline,
       );
 
+  final _formulario = GlobalKey<FormState>();
+
   Future<void> _save() async {
+    if (!_formulario.currentState!.validate()) return;
     final name = _name.text.trim();
     if (name.isEmpty) {
       setState(() => _error = 'Pon un nombre');
@@ -116,8 +119,12 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final label = _draft().planLabel;
+  Widget build(BuildContext context) =>
+      Form(key: _formulario, child: _contenido(context));
+
+  Widget _contenido(BuildContext context) {
+    final ocultar = ref.watch(webHideAmountsProvider);
+    final label = ocultar ? null : _draft().planLabel;
     return Dialog(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 440),
@@ -148,6 +155,7 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
               ),
               const SizedBox(height: 14),
               WebAmountField(
+                ocultar: ocultar,
                 label: 'Cantidad objetivo',
                 initialCents: _targetCents == 0 ? null : _targetCents,
                 onChangedCents: (c) => setState(() => _targetCents = c ?? 0),
@@ -159,8 +167,10 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
                   onChanged: (v) => setState(() => _crearCuenta = v)),
               if (widget.existing?.savingsAccountUuid == null)
                 WebAmountField(
+                  ocultar: ocultar,
                   label:
                       _crearCuenta ? 'Saldo inicial' : 'Ahorrado hasta ahora',
+                  opcional: true,
                   initialCents: _currentCents == 0 ? null : _currentCents,
                   onChangedCents: (c) => setState(() => _currentCents = c ?? 0),
                 ),
@@ -177,7 +187,9 @@ class _WebGoalDialogState extends ConsumerState<WebGoalDialog> {
               const SizedBox(height: 14),
               if (_planMode == 'contribution')
                 WebAmountField(
+                  ocultar: ocultar,
                   label: 'Aporto al mes',
+                  opcional: true,
                   initialCents: _monthlyCents == 0 ? null : _monthlyCents,
                   onChangedCents: (c) => setState(() => _monthlyCents = c ?? 0),
                 )

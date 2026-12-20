@@ -322,8 +322,9 @@ class WebApiException implements Exception {
     if (statusCode != 409) return 'WebApiException($statusCode): $body';
     try {
       final datos = jsonDecode(body);
-      if (datos is Map && datos['error'] is String)
+      if (datos is Map && datos['error'] is String) {
         return datos['error'] as String;
+      }
     } on FormatException {
       return 'Conflicto al guardar: $body';
     }

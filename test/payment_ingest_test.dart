@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:finanzas/core/db/isar_service.dart';
+import 'package:finanzas/features/receipts/receipt_save_service.dart';
 import 'package:finanzas/data/models/account.dart';
 import 'package:finanzas/data/models/enums.dart';
 import 'package:finanzas/data/repositories/account_repository.dart';
@@ -177,6 +179,12 @@ void main() {
               at: DateTime(2026, 1, 31, 8, min))
       ];
       expect(await service.drainAndProcess(), 1);
+      final directorio = db.directory!;
+      final nombre = db.name;
+      await db.close();
+      db = await Isar.open(kIsarSchemas,
+          directory: directorio, name: nombre, inspector: false);
+      service = PaymentIngestService(db);
       final otro = PaymentIngestService(db);
       final p = (await otro.leerPendientes()).single;
       expect(await AccountRepository(db).balanceCents(accountId), -2345);
@@ -189,6 +197,43 @@ void main() {
           crear ? -4690 : -2345);
     });
   }
+
+  test(
+      'un ticket de la cuenta se revisa sin duplicar, otra cuenta no interfiere',
+      () async {
+    final segunda =
+        await AccountRepository(db).save(Account()..name = 'Secundaria');
+    final dia = DateTime(2026, 1, 31);
+    for (final cuenta in [segunda, accountId]) {
+      await ReceiptSaveService(db).save(
+          merchant: 'Tienda', totalCents: 2345, date: dia, accountId: cuenta);
+    }
+    buffer = [
+      walletPayment(
+          title: 'Tienda', text: '23,45 €', at: DateTime(2026, 1, 31, 17))
+    ];
+    expect(await service.drainAndProcess(), 0);
+    final pendiente = (await service.leerPendientes()).single;
+    final original =
+        await TransactionRepository(db).getByUuid(pendiente.movimientoUuid!);
+    expect(original!.accountId, accountId);
+    expect(await AccountRepository(db).balanceCents(accountId), -2345);
+    expect(await AccountRepository(db).balanceCents(segunda), -2345);
+  });
+
+  test('compras cercanas con tarjetas distintas e ingesta concurrente',
+      () async {
+    buffer = [
+      for (final tarjeta in ['1234', '5678'])
+        walletPayment(title: 'Tienda', text: '23,45 € · Visa ••$tarjeta')
+    ];
+    await Future.wait([
+      service.drainAndProcess(),
+      PaymentIngestService(db).drainAndProcess()
+    ]);
+    expect(await AccountRepository(db).balanceCents(accountId), -4690);
+    expect(await service.leerPendientes(), isEmpty);
+  });
 
   test('si el acuse falla se reintenta sin gastar dos veces', () async {
     buffer = [walletPayment(title: 'Tienda', text: '23,45 €')];

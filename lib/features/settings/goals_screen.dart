@@ -148,7 +148,10 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
     ..deadline = _deadline
     ..planMode = _planMode;
 
+  final _formulario = GlobalKey<FormState>();
+
   Future<void> _save() async {
+    if (!_formulario.currentState!.validate()) return;
     final name = _nameController.text.trim();
     if (name.isEmpty) return;
     final goal = widget.goal ?? Goal();
@@ -183,7 +186,10 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      Form(key: _formulario, child: _contenido(context));
+
+  Widget _contenido(BuildContext context) {
     final label = goalPlanLabel(_draft());
     final media = MediaQuery.of(context);
     return Padding(
@@ -228,6 +234,7 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
             if (widget.goal?.savingsAccountUuid == null)
               AmountField(
                 label: _crearCuenta ? 'Saldo inicial' : 'Ahorrado hasta ahora',
+                allowZero: true,
                 initialCents: _currentCents == 0 ? null : _currentCents,
                 onChangedCents: (c) => setState(() => _currentCents = c ?? 0),
               ),
@@ -245,6 +252,7 @@ class _GoalEditorState extends ConsumerState<_GoalEditor> {
             if (_planMode == 'contribution')
               AmountField(
                 label: 'Aporto al mes',
+                allowZero: true,
                 initialCents: _monthlyCents == 0 ? null : _monthlyCents,
                 onChangedCents: (c) => setState(() => _monthlyCents = c ?? 0),
               )

@@ -9,6 +9,7 @@
 library;
 
 import 'dart:convert';
+import '../../core/money/money.dart';
 
 /// Resultado del parseo de una notificación de pago.
 class ParsedPayment {
@@ -178,15 +179,22 @@ int? _resolveCents(NotificationRule rule, String haystack) {
     if (m == null) return null; // regex explícita que no casa → no es un pago
     final raw = (m.groupCount >= 1 ? m.group(1) : null) ?? m.group(0);
     if (raw == null) return null;
-    return _toCents(_findAmountString(raw) ?? raw);
+    return Money.parseToCents(_findAmountString(raw) ?? raw);
   }
   final str = _findAmountString(haystack);
-  return str == null ? null : _toCents(str);
+  return str == null ? null : Money.parseToCents(str);
 }
 
 /// Localiza la cadena del importe. Prioriza un número junto a un símbolo de
 /// moneda (€/EUR/$/USD); si no, un número con dos decimales.
 String? _findAmountString(String hay) {
+  // Si el comercio agrupa miles con espacios, no tomar solo el último grupo.
+  final agrupado = RegExp(
+    r'(?:€|eur|\$|usd)\s*([0-9]{1,3}(?: [0-9]{3})+[.,][0-9]{1,2})(?![0-9])'
+    r'|(?<![0-9])([0-9]{1,3}(?: [0-9]{3})+[.,][0-9]{1,2})\s*(?:€|eur|\$|usd)',
+    caseSensitive: false,
+  ).firstMatch(hay);
+  if (agrupado != null) return agrupado.group(1) ?? agrupado.group(2);
   final withSymbol = RegExp(
     r'(?:€|eur|\$|usd)\s*([0-9][0-9.,]*[0-9]|[0-9])'
     r'|([0-9][0-9.,]*[0-9]|[0-9])\s*(?:€|eur|\$|usd)',
@@ -196,29 +204,6 @@ String? _findAmountString(String hay) {
   if (m != null) return m.group(1) ?? m.group(2);
   final decimal = RegExp(r'[0-9][0-9.,]*[.,][0-9]{2}(?![0-9])');
   return decimal.firstMatch(hay)?.group(0);
-}
-
-/// Convierte un importe en texto a céntimos, tolerando formato europeo
-/// (`1.234,56`) y anglosajón (`1,234.56`). El separador decimal es `.` o `,`
-/// seguido de exactamente dos dígitos al final; el resto son miles.
-int? _toCents(String raw) {
-  final t = raw.trim();
-  final dec = RegExp(r'[.,](\d{2})$').firstMatch(t);
-  String intPart;
-  String centPart;
-  if (dec != null) {
-    centPart = dec.group(1)!;
-    intPart = t.substring(0, dec.start);
-  } else {
-    intPart = t;
-    centPart = '00';
-  }
-  intPart = intPart.replaceAll(RegExp(r'[^0-9]'), '');
-  if (intPart.isEmpty) intPart = '0';
-  final euros = int.tryParse(intPart);
-  final cents = int.tryParse(centPart);
-  if (euros == null || cents == null) return null;
-  return euros * 100 + cents;
 }
 
 // --- Comercio ---

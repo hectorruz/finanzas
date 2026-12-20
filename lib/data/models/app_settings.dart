@@ -289,7 +289,7 @@ class AppSettings {
   /// cuenta activa. Una regla tarjeta → cuenta que case tiene prioridad.
   int paymentDefaultAccountId = 0;
 
-  /// Huellas de las notificaciones ya procesadas (importe|comercio|día), para no
+  /// Huellas de paquete, instante, importe, comercio y tarjeta, para no
   /// crear dos veces el mismo gasto si una notificación se reentrega. Se poda a
   /// las últimas ~300.
   List<String> paymentProcessedHashes = [];
