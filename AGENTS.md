@@ -8,6 +8,8 @@ larga, y la visión de producto en [README.md](README.md).
 Orden de lectura recomendado: este fichero entero → la sección de CLAUDE.md de la feature
 que vayas a tocar → el código.
 
+Consulta la [hoja de ruta por fases](docs/fases.md) para retomar el trabajo desde otro chat.
+
 ---
 
 ## 1. Qué es esto en dos líneas
