@@ -346,6 +346,8 @@ class RecurringDto {
     required this.nextDate,
     this.endDate,
     this.active = true,
+    this.motivoPausa,
+    this.fechaRevisada = false,
     required this.accountId,
     this.categoryId,
     this.notifyEnabled = false,
@@ -365,6 +367,8 @@ class RecurringDto {
   final DateTime nextDate;
   final DateTime? endDate;
   final bool active;
+  final String? motivoPausa;
+  final bool fechaRevisada;
   final int accountId;
   final int? categoryId;
   final bool notifyEnabled;
@@ -389,6 +393,7 @@ class RecurringDto {
             ? null
             : DateTime.tryParse(m['endDate'] as String),
         active: m['active'] as bool? ?? true,
+        motivoPausa: m['motivoPausa'] as String?,
         accountId: m['accountId'] as int? ?? 0,
         categoryId: m['categoryId'] as int?,
         notifyEnabled: m['notifyEnabled'] as bool? ?? false,
@@ -408,6 +413,7 @@ class RecurringDto {
         'nextDate': nextDate.toIso8601String(),
         'endDate': endDate?.toIso8601String(),
         'active': active,
+        if (fechaRevisada) 'fechaRevisada': true,
         'accountId': accountId,
         'categoryId': categoryId,
         'notifyEnabled': notifyEnabled,

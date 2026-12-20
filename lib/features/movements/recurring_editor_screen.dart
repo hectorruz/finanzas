@@ -13,6 +13,7 @@ import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/recurring_repository.dart';
 import '../notifications/notification_service.dart';
 import '../../shared/widgets/amount_field.dart';
+import '../../shared/widgets/revisar_reactivacion.dart';
 import '../../shared/widgets/entity_picker_field.dart';
 
 class RecurringEditorScreen extends ConsumerStatefulWidget {
@@ -74,7 +75,11 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
       }
     }
     final accounts = await ref.read(accountRepositoryProvider).all();
-    _accountId ??= accounts.isNotEmpty ? accounts.first.id : null;
+    if (_existing == null) {
+      _accountId = accounts.firstOrNull?.id;
+    } else if (!accounts.any((a) => a.id == _accountId)) {
+      _accountId = null;
+    }
     if (mounted) setState(() => _loading = false);
   }
 
@@ -85,7 +90,18 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
   }
 
   Future<void> _save() async {
-    if (!_formKey.currentState!.validate() || _accountId == null) return;
+    if (!_formKey.currentState!.validate()) return;
+    if (_accountId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Elige una cuenta activa.')));
+      return;
+    }
+    final motivo = _existing?.motivoPausa;
+    final reactivar = _active && motivo != null;
+    if (reactivar && !await revisarReactivacion(context, motivo, _nextDate)) {
+      return;
+    }
+    if (!mounted) return;
     final rule = _existing ?? RecurringRule();
     rule
       ..name = _nameController.text.trim()
@@ -104,7 +120,17 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
       ..notifyDaysBefore = _notifyDaysBefore
       ..notifyHour = _notifyTime.hour
       ..notifyMinute = _notifyTime.minute;
-    await ref.read(recurringRepositoryProvider).save(rule);
+    try {
+      await ref
+          .read(recurringRepositoryProvider)
+          .save(rule, fechaRevisada: reactivar);
+    } on StateError catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+      return;
+    }
     // Generar de inmediato cualquier ocurrencia ya vencida.
     await ref.read(recurringRepositoryProvider).materializeDue();
     // Reprogramar los avisos con la configuración nueva.
@@ -292,6 +318,9 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
                   SwitchListTile(
                     value: _active,
                     title: const Text('Activa'),
+                    subtitle: _existing?.motivoPausa == null
+                        ? null
+                        : Text(_existing!.motivoPausa!),
                     onChanged: (v) => setState(() => _active = v),
                   ),
                   SwitchListTile(
@@ -303,7 +332,8 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
                   ),
                   if (_notifyEnabled) ...[
                     DropdownButtonFormField<int>(
-                      initialValue: _notifyDaysBefore <= 1 ? _notifyDaysBefore : 2,
+                      initialValue:
+                          _notifyDaysBefore <= 1 ? _notifyDaysBefore : 2,
                       decoration: const InputDecoration(
                         labelText: 'Antelación',
                         prefixIcon: Icon(Icons.notifications_outlined),

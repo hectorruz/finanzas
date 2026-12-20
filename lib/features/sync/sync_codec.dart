@@ -104,12 +104,14 @@ class SyncCodec {
           'nextDate': r.nextDate.toIso8601String(),
           'endDate': r.endDate?.toIso8601String(),
           'active': r.active,
+          if (r.motivoPausa != null) 'motivoPausa': r.motivoPausa,
           'notifyEnabled': r.notifyEnabled,
           'notifyDaysBefore': r.notifyDaysBefore,
           'destinationUuid': r.destinationUuid,
           'notifyHour': r.notifyHour,
           'notifyMinute': r.notifyMinute,
-          'accountUuid': uuidOf(SyncCollection.account, r.accountId),
+          'accountUuid': r.origenPendienteUuid ??
+              uuidOf(SyncCollection.account, r.accountId),
           'categoryUuid': uuidOf(SyncCollection.category, r.categoryId),
         },
       );
@@ -258,6 +260,11 @@ class SyncCodec {
       ..endDate =
           d['endDate'] == null ? null : DateTime.parse(d['endDate'] as String)
       ..active = d['active'] as bool? ?? true
+      ..motivoPausa = d['motivoPausa'] as String?
+      ..origenPendienteUuid =
+          idOf(SyncCollection.account, d['accountUuid'] as String?) == null
+              ? d['accountUuid'] as String?
+              : null
       ..notifyEnabled = d['notifyEnabled'] as bool? ?? false
       ..destinationUuid = d.containsKey('destinationUuid')
           ? d['destinationUuid'] as String?

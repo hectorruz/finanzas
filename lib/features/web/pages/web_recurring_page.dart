@@ -133,7 +133,8 @@ class _RulesList extends ConsumerWidget {
       subtitle: Text(
         '${frequencyLabel(r)} · próximo '
         '${DateFormat('d MMM', 'es').format(r.nextDate)}'
-        '${r.notifyEnabled ? ' · 🔔' : ''}',
+        '${r.notifyEnabled ? ' · 🔔' : ''}'
+        '${r.motivoPausa == null ? '' : ' · ${r.motivoPausa}'}',
       ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -151,6 +152,12 @@ class _RulesList extends ConsumerWidget {
           Switch(
             value: r.active,
             onChanged: (v) async {
+              if (v && r.motivoPausa != null) {
+                await showDialog<void>(
+                    context: context,
+                    builder: (_) => WebRecurringDialog(existing: r));
+                return;
+              }
               try {
                 await ref.read(webClientProvider)!.updateRecurring(
                       r.id,

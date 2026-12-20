@@ -11,6 +11,7 @@ import '../../data/repositories/transaction_repository.dart';
 /// suman todas las que tengan `includeInTotal`.
 final totalBalanceProvider = FutureProvider<int>((ref) async {
   ref.watch(transactionsChangedProvider);
+  ref.watch(accountsProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final settings = ref.watch(currentSettingsProvider);
   final accounts = await accountRepo.all();
@@ -40,6 +41,7 @@ class BalanceSubtotalValue {
 final balanceSubtotalsProvider =
     FutureProvider<List<BalanceSubtotalValue>>((ref) async {
   ref.watch(transactionsChangedProvider);
+  ref.watch(accountsProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final settings = ref.watch(currentSettingsProvider);
   final subtotals = settings.subtotals;

@@ -11,6 +11,7 @@ import '../../data/models/recurring_rule.dart';
 import '../../data/models/sync_peer.dart';
 import '../../data/models/transaction.dart';
 import '../../data/repositories/settings_repository.dart';
+import '../../data/repositories/validez_recurrentes.dart';
 import 'model/entity_change.dart';
 import 'model/sync_decisions.dart';
 import 'model/sync_plan.dart';
@@ -347,6 +348,7 @@ class SyncEngine {
       _apply(model, c, idOf);
       await _put(c.collection, model);
     }
+    await revisarReglasEnTxn(_isar);
   }
 
   // --- Watermark / peers ---

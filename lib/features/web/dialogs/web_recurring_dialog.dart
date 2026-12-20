@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import '../../../data/models/enums.dart';
+import '../../../shared/widgets/revisar_reactivacion.dart';
 import '../web_models.dart';
 import '../web_providers.dart';
 import '../widgets/web_amount_field.dart';
@@ -53,6 +54,12 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
     _endDate = e?.endDate;
     _active = e?.active ?? true;
     _accountId = e?.accountId;
+    if (e != null &&
+        e.motivoPausa != null &&
+        !(ref.read(webAccountsProvider).valueOrNull ?? const [])
+            .any((a) => a.id == e.accountId && !a.archived)) {
+      _accountId = null;
+    }
     _destino = e?.destinationUuid;
     _categoryId = e?.categoryId;
     _notify = e?.notifyEnabled ?? false;
@@ -89,11 +96,18 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
       setState(() => _error = 'Elige una cuenta');
       return;
     }
+    final motivo = widget.existing?.motivoPausa;
+    final reactivar = _active && motivo != null;
+    if (reactivar && !await revisarReactivacion(context, motivo, _nextDate)) {
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;
     });
     final dto = RecurringDto(
+      fechaRevisada: reactivar,
       name: name,
       type: _type,
       amountCents: _amountCents!,
@@ -321,6 +335,9 @@ class _WebRecurringDialogState extends ConsumerState<WebRecurringDialog> {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Activa'),
+                subtitle: widget.existing?.motivoPausa == null
+                    ? null
+                    : Text(widget.existing!.motivoPausa!),
                 value: _active,
                 onChanged: (v) => setState(() => _active = v),
               ),

@@ -57,7 +57,8 @@ class RecurringScreen extends ConsumerWidget {
                 subtitle: Text(
                   '${_frequencyLabel(r)} · Próx: '
                   '${DateFormat('d MMM yyyy', 'es').format(r.nextDate)}'
-                  '${r.active ? '' : ' · Pausada'}',
+                  '${r.active ? '' : ' · Pausada'}'
+                  '${r.motivoPausa == null ? '' : ' · ${r.motivoPausa}'}',
                 ),
                 trailing: MoneyText(
                   r.amountCents,

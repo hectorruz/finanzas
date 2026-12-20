@@ -23,7 +23,8 @@ class PlannedNotification {
 DateTime computeNotifyTime(RecurringRule rule, DateTime occurrence) {
   final day = DateTime(occurrence.year, occurrence.month, occurrence.day)
       .subtract(Duration(days: rule.notifyDaysBefore));
-  return DateTime(day.year, day.month, day.day, rule.notifyHour, rule.notifyMinute);
+  return DateTime(
+      day.year, day.month, day.day, rule.notifyHour, rule.notifyMinute);
 }
 
 /// Planifica el próximo aviso de cada regla activa con notificación habilitada.
@@ -40,6 +41,7 @@ List<PlannedNotification> planNotifications(
   final out = <PlannedNotification>[];
 
   for (final rule in rules) {
+    if (rule.origenPendienteUuid != null) continue;
     if (!rule.active || !rule.notifyEnabled || rule.deletedAt != null) continue;
 
     // Busca la primera ocurrencia cuyo aviso aún es futuro (límite de seguridad).

@@ -162,6 +162,7 @@ class ApiSerializer {
         'nextDate': r.nextDate.toIso8601String(),
         'endDate': r.endDate?.toIso8601String(),
         'active': r.active,
+        if (r.motivoPausa != null) 'motivoPausa': r.motivoPausa,
         'accountId': r.accountId,
         'categoryId': r.categoryId,
         'notifyEnabled': r.notifyEnabled,

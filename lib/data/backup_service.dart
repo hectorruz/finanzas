@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import '../core/db/isar_provider.dart';
 import '../core/sync/syncable.dart';
 import 'validacion_copia.dart';
+import 'repositories/validez_recurrentes.dart';
 import 'almacen_local.dart';
 import 'models/bloque_local.dart';
 import 'models/sync_peer.dart';
@@ -38,6 +39,11 @@ class BackupService {
   Future<String> exportJson() => _isar.txn(_exportar);
 
   Future<String> _exportar({DateTime? instante, bool privada = false}) async {
+    final reglas = await _isar.recurringRules.where().findAll();
+    if (reglas.any((r) => r.origenPendienteUuid != null)) {
+      throw StateError(
+          'Completa la sincronización de cuentas antes de crear la copia.');
+    }
     final data = <String, dynamic>{
       'version': _version,
       'exportedAt': (instante ?? DateTime.now()).toIso8601String(),
@@ -60,9 +66,7 @@ class BackupService {
       'transactions': (await _isar.transactions.where().findAll())
           .map(_transactionToMap)
           .toList(),
-      'recurringRules': (await _isar.recurringRules.where().findAll())
-          .map(_recurringToMap)
-          .toList(),
+      'recurringRules': reglas.map(_recurringToMap).toList(),
       'receipts':
           (await _isar.receipts.where().findAll()).map(_receiptToMap).toList(),
       'goals': (await _isar.goals.where().findAll()).map(_goalToMap).toList(),
@@ -174,6 +178,7 @@ class BackupService {
     await _isar.recurringRules.putAll(copia.reglas);
     await _isar.receipts.putAll(copia.tickets);
     await _isar.goals.putAll(copia.objetivos);
+    await revisarReglasEnTxn(_isar);
     if (copia.ajustes != null) {
       final current = await _isar.settings.get(0) ?? AppSettings();
       _applySettingsFromMap(current, copia.ajustes!);
@@ -370,6 +375,7 @@ class BackupService {
         'nextDate': r.nextDate.toIso8601String(),
         'endDate': r.endDate?.toIso8601String(),
         'active': r.active,
+        if (r.motivoPausa != null) 'motivoPausa': r.motivoPausa,
         'notifyEnabled': r.notifyEnabled,
         'notifyDaysBefore': r.notifyDaysBefore,
         'destinationUuid': r.destinationUuid,
@@ -394,6 +400,7 @@ class BackupService {
         ..endDate =
             m['endDate'] == null ? null : DateTime.parse(m['endDate'] as String)
         ..active = m['active'] as bool? ?? true
+        ..motivoPausa = m['motivoPausa'] as String?
         ..notifyEnabled = m['notifyEnabled'] as bool? ?? false
         ..destinationUuid = m['destinationUuid'] as String?
         ..notifyDaysBefore = m['notifyDaysBefore'] as int? ?? 0

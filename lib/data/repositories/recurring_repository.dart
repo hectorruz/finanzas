@@ -9,6 +9,7 @@ import '../revision_registro.dart';
 import '../../core/planning/goal_planning.dart';
 import '../models/goal.dart';
 import 'account_repository.dart';
+import 'validez_recurrentes.dart';
 import '../models/account.dart';
 import '../models/enums.dart';
 import '../models/recurring_rule.dart';
@@ -26,12 +27,33 @@ class RecurringRepository {
         .watch(fireImmediately: true);
   }
 
-  Future<int> save(RecurringRule rule, {String? revision}) {
+  Future<int> save(RecurringRule rule,
+      {String? revision, bool fechaRevisada = false}) {
     stampForSave(rule);
     return _isar.writeTxn(() async {
       if (revision != null) {
         comprobarRevision(await _isar.recurringRules.get(rule.id), revision);
       }
+      final previa = await _isar.recurringRules.get(rule.id);
+      if (rule.active) {
+        final origen = await _isar.accounts.get(rule.accountId);
+        final destino = rule.destinationUuid == null
+            ? null
+            : await _isar.accounts
+                .filter()
+                .uuidEqualTo(rule.destinationUuid!)
+                .findFirst();
+        final motivo = motivoRegla(rule, origen, destino);
+        if (motivo != null) throw StateError(motivo);
+        if (previa?.motivoPausa != null && !fechaRevisada) {
+          throw StateError(
+              'Revisa la próxima fecha antes de reactivar la regla.');
+        }
+        rule.motivoPausa = null;
+      } else {
+        rule.motivoPausa = previa?.motivoPausa;
+      }
+      rule.origenPendienteUuid = null;
       return _isar.recurringRules.put(rule);
     });
   }
@@ -56,6 +78,7 @@ class RecurringRepository {
     var created = 0;
 
     await _isar.writeTxn(() async {
+      await revisarReglasEnTxn(_isar);
       final rules = await _isar.recurringRules
           .filter()
           .deletedAtIsNull()
@@ -76,8 +99,12 @@ class RecurringRepository {
       };
       final saldos = AccountRepository(_isar);
       for (final rule in rules) {
+        if (rule.origenPendienteUuid != null) continue;
         final transferencia = rule.type == TransactionType.transfer;
         final destino = transferencia ? destinos[rule.destinationUuid] : null;
+        if (transferencia && destino == null && rule.destinationUuid != null) {
+          continue;
+        }
         final objetivo = transferencia ? objetivos[rule.destinationUuid] : null;
         final origen = accounts[rule.accountId];
         // Una sincronización parcial puede traer la regla antes que la meta.
@@ -99,7 +126,11 @@ class RecurringRepository {
                 destino.id == origen.id ||
                 rule.amountCents <= 0 ||
                 rule.interval <= 0)) {
-          rule.active = false;
+          rule
+            ..active = false
+            ..motivoPausa = objetivo == null
+                ? 'Objetivo no disponible'
+                : 'Transferencia inválida';
         }
         var next = rule.nextDate;
         // Límite de seguridad para evitar bucles infinitos por datos erróneos.

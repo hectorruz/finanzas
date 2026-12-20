@@ -44,6 +44,10 @@ class RecurringRule implements Syncable {
   DateTime? endDate;
 
   bool active = true;
+  String? motivoPausa;
+
+  /// Permite resolver el origen si su cuenta llega en una sesión posterior.
+  String? origenPendienteUuid;
 
   int accountId = 0;
 

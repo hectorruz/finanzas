@@ -10,6 +10,7 @@ import '../models/goal.dart';
 import '../models/enums.dart';
 import '../models/transaction.dart';
 import 'tree.dart';
+import 'validez_recurrentes.dart';
 
 class AccountRepository {
   AccountRepository(this._isar);
@@ -52,7 +53,9 @@ class AccountRepository {
       if (revision != null) {
         comprobarRevision(await _isar.accounts.get(account.id), revision);
       }
-      return _isar.accounts.put(account);
+      final id = await _isar.accounts.put(account);
+      if (account.archived) await revisarReglasEnTxn(_isar);
+      return id;
     });
   }
 
@@ -63,6 +66,7 @@ class AccountRepository {
       acc.archived = archived;
       stampForSave(acc);
       await _isar.accounts.put(acc);
+      if (archived) await revisarReglasEnTxn(_isar);
     });
   }
 
@@ -111,13 +115,14 @@ class AccountRepository {
       }
       stampForDelete(deleted, now: now);
       await _isar.accounts.put(deleted);
+      await revisarReglasEnTxn(_isar);
     });
   }
 
   /// Calcula el saldo actual de una cuenta: saldo inicial + movimientos.
   Future<int> balanceCents(int accountId, {DateTime? asOf}) async {
     final acc = await _isar.accounts.get(accountId);
-    if (acc == null) return 0;
+    if (acc == null || acc.deletedAt != null) return 0;
     var total = acc.initialBalanceCents;
     final reference = asOf ?? DateTime.now();
     final referenceDay =

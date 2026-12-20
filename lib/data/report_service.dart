@@ -116,7 +116,7 @@ class ReportData {
       _categoryTable(categoryIncomeLines, categoryIncomes);
 
   static List<LabeledAmount> _categoryTable(
-      List<ReportCategoryLine> lines, List<LabeledAmount> fallback) =>
+          List<ReportCategoryLine> lines, List<LabeledAmount> fallback) =>
       lines.isEmpty
           ? fallback
           : [
@@ -216,11 +216,12 @@ class ReportService {
   final Isar _isar;
 
   Future<ReportData> build(ReportOptions o) async {
-    final txns = await _query(o.from, o.to, o);
-
     // Nombres de todas las cuentas y categorías (incluye archivadas, para poder
     // resolver el nombre de cualquier movimiento).
-    final allAccounts = await _isar.accounts.where().findAll();
+    final allAccounts =
+        await _isar.accounts.filter().deletedAtIsNull().findAll();
+    final vigentes = allAccounts.map((a) => a.id).toSet();
+    final txns = await _query(o.from, o.to, o, vigentes);
     allAccounts.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
     final categories = await _isar.categories.where().findAll();
     final accountNames = {for (final a in allAccounts) a.id: a.name};
@@ -229,8 +230,7 @@ class ReportService {
       for (final c in categories) c.id: categoryFullName(c.id, categoriesById)
     };
     final reportCategories = {
-      for (final c in categories)
-        c.id: (name: c.name, parentId: c.parentId),
+      for (final c in categories) c.id: (name: c.name, parentId: c.parentId),
     };
 
     // Cuentas a listar en saldos/análisis por cuenta.
@@ -304,8 +304,8 @@ class ReportService {
         (label: e.label, cents: e.cents),
     ];
     final categoryIncomes = [
-      for (final e in categoryReportLines(incomeByCat, reportCategories,
-          CategoryReportView.main, o.amountSort))
+      for (final e in categoryReportLines(
+          incomeByCat, reportCategories, CategoryReportView.main, o.amountSort))
         (label: e.label, cents: e.cents),
     ];
     final categoryExpenseLines = categoryReportLines(
@@ -353,7 +353,7 @@ class ReportService {
       final span = o.to.difference(o.from);
       final prevTo = o.from.subtract(const Duration(milliseconds: 1));
       final prevFrom = prevTo.subtract(span);
-      final prevTxns = await _query(prevFrom, prevTo, o);
+      final prevTxns = await _query(prevFrom, prevTo, o, vigentes);
       var pi = 0, pe = 0;
       for (final t in prevTxns) {
         if (t.type == TransactionType.income) pi += t.amountCents;
@@ -405,7 +405,7 @@ class ReportService {
   /// Consulta y filtra los movimientos de un rango según las opciones, ya
   /// ordenados según [ReportOptions.movementSort].
   Future<List<TransactionModel>> _query(
-      DateTime from, DateTime to, ReportOptions o) async {
+      DateTime from, DateTime to, ReportOptions o, Set<int> vigentes) async {
     // Seleccionar una categoría principal incluye también sus descendientes.
     final parentById = o.categoryIds.isEmpty
         ? <int, int?>{}
@@ -417,6 +417,9 @@ class ReportService {
     final txns = (await _isar.transactions.filter().deletedAtIsNull().findAll())
         .where((t) =>
             !t.effectiveDate.isBefore(from) && !t.effectiveDate.isAfter(to))
+        .where((t) =>
+            vigentes.contains(t.accountId) &&
+            (t.toAccountId == null || vigentes.contains(t.toAccountId)))
         .where((t) => o.flow.includes(t.type))
         .where((t) =>
             o.accountIds.isEmpty ||

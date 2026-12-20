@@ -288,4 +288,27 @@ void main() {
     );
     c.close();
   });
+
+  test('la web ve la pausa y exige confirmar la fecha', () async {
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    final fecha = DateTime(2040, 1, 1);
+    RecurringDto regla(bool confirmar) => RecurringDto(
+        name: 'Luz',
+        amountCents: 3000,
+        nextDate: fecha,
+        accountId: accountId,
+        fechaRevisada: confirmar);
+    await c.createRecurring(regla(false));
+    await AccountRepository(db).archive(accountId);
+    final pausa = (await c.recurring()).single;
+    expect(pausa.motivoPausa, contains('archivada'));
+    await AccountRepository(db).archive(accountId, archived: false);
+    await expectLater(
+        c.updateRecurring(pausa.id, regla(false), revision: pausa.revision),
+        throwsA(isA<Exception>()));
+    await c.updateRecurring(pausa.id, regla(true), revision: pausa.revision);
+    expect((await c.recurring()).single.active, isTrue);
+  });
 }

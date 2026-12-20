@@ -538,6 +538,18 @@ dart run tool/pack_webapp.dart              # lo empaqueta en assets/webapp.zip
 Ver "Building the APK" arriba: los dos últimos comandos van antes de compilar la APK
 de release para que lleve la webapp de verdad.
 
+### Integridad de recurrentes y cuentas
+
+El borrado o archivado pausa las reglas afectadas dentro de la escritura.
+`revisarReglasEnTxn` también verifica el origen y destino tras aplicar sync,
+restaurar y antes de generar cargos. El motivo opcional viaja en copia v3,
+sync y API. Reactivar requiere cuenta válida y `fechaRevisada` en la edición.
+El UUID de origen aún no resuelto se conserva localmente hasta que llegue la
+cuenta, sin adelantar la regla. El exportador comunica el bloqueo temporal si
+falta esa relación obligatoria. Los campos Isar nuevos son cadenas anulables.
+El saldo de cuentas borradas es cero y los informes filtran también los
+movimientos de cuentas eliminadas en ambos periodos.
+
 ### Notificaciones de recurrentes (fase 5)
 
 Avisos locales de próximos cargos/ingresos recurrentes (`lib/features/notifications/`).

@@ -336,8 +336,11 @@ class DataApi {
   Future<void> _updateRecurring(HttpRequest req, int id) async {
     final existing = await _isar.recurringRules.get(id);
     if (existing == null) return _json(req, 404, {'error': 'no_recurring'});
-    _ser.applyRecurring(existing, await _readJson(req));
-    await _recurring.save(existing, revision: _revision(req));
+    final datos = await _readJson(req);
+    _ser.applyRecurring(existing, datos);
+    await _recurring.save(existing,
+        revision: _revision(req),
+        fechaRevisada: datos['fechaRevisada'] == true);
     await _recurring.materializeDue();
     _json(req, 200, {'id': id});
   }
