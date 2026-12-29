@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/planning/dia_civil_provider.dart';
+import '../../../core/planning/fechas_civiles.dart';
 import '../../../data/models/enums.dart';
 import '../analytics/recurring_timeline.dart';
 import '../analytics/web_analytics.dart';
@@ -41,13 +43,17 @@ class WebDashboardPage extends ConsumerWidget {
     final kpiKeys = keys.where(webCardIsKpi).toList();
     final blockKeys = keys.where((k) => !webCardIsKpi(k)).toList();
 
-    final total = accounts
-        .where((a) => a.includeInTotal && !a.archived)
-        .fold<int>(0, (s, a) => s + a.balanceCents);
+    final hoy = ref.watch(diaCivilProvider).valueOrNull ?? DateTime.now();
+    final seleccion = settings.totalBalanceAccountIds.toSet();
+    final cuentasTotal = accounts.where((a) =>
+        !a.archived &&
+        (seleccion.isEmpty ? a.includeInTotal : seleccion.contains(a.id)));
+    final total = cuentasTotal.fold<int>(0, (s, a) => s + a.balanceCents);
+    final idsTotal = cuentasTotal.map((a) => a.id).toSet();
 
     return WebPage(
       title: 'Panel',
-      subtitle: DateFormat("EEEE d 'de' MMMM", 'es').format(DateTime.now()),
+      subtitle: DateFormat("EEEE d 'de' MMMM", 'es').format(hoy),
       actions: [
         IconButton(
           tooltip: 'Refrescar',
@@ -62,30 +68,24 @@ class WebDashboardPage extends ConsumerWidget {
         ),
         error: (e, _) => Text('Error: $e'),
         data: (txns) {
-          final now = DateTime.now();
-          final monthStart = DateTime(now.year, now.month);
-          final prevStart = DateTime(now.year, now.month - 1);
-          var income = 0, expense = 0, prevExpense = 0;
-          for (final t in txns) {
-            if (!t.effectiveDate.isBefore(monthStart)) {
-              if (t.type == TransactionType.income) income += t.amountCents;
-              if (t.type == TransactionType.expense) expense += t.amountCents;
-            } else if (!t.effectiveDate.isBefore(prevStart)) {
-              if (t.type == TransactionType.expense) {
-                prevExpense += t.amountCents;
-              }
-            }
-          }
+          final monthStart = DateTime(hoy.year, hoy.month);
+          final nextMonth = DateTime(hoy.year, hoy.month + 1);
+          final buckets = monthlyTotals(txns, months: 6, now: hoy);
+          final income = buckets.last.incomeCents;
+          final expense = buckets.last.expenseCents;
+          final prevExpense = buckets[buckets.length - 2].expenseCents;
           final expenseChange = monthOverMonthChange(expense, prevExpense);
-          final buckets = monthlyTotals(txns, months: 6, now: now);
           final breakdown = categoryBreakdown(txns, categories,
-              type: TransactionType.expense, from: monthStart);
+              type: TransactionType.expense, from: monthStart, to: nextMonth);
           final evolution = balanceEvolution(txns,
-              currentTotalCents: total, days: 90, now: now);
+              currentTotalCents: total,
+              accountIds: idsTotal,
+              days: 90,
+              now: hoy);
           final recent = [...txns]
             ..sort((a, b) => b.effectiveDate.compareTo(a.effectiveDate));
           final upcoming = upcomingTimeline(recurring,
-              from: now, to: now.add(const Duration(days: 30)));
+              from: hoy, to: desplazarDias(hoy, 30));
           final savingsRate = income == 0 ? null : (income - expense) / income;
 
           return LayoutBuilder(builder: (context, constraints) {

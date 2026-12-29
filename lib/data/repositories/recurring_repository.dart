@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
+import '../../core/planning/fechas_civiles.dart';
 import '../../core/planning/charge_date_planner.dart';
 import '../../core/planning/recurring_occurrence_identity.dart';
 import '../../core/sync/sync_stamp.dart';
@@ -53,6 +54,11 @@ class RecurringRepository {
       } else {
         rule.motivoPausa = previa?.motivoPausa;
       }
+      rule.diaPreferido = previa == null ||
+              diasEntre(previa.nextDate, rule.nextDate) != 0 ||
+              previa.frequency != rule.frequency
+          ? rule.nextDate.day
+          : previa.diaPreferido ?? previa.nextDate.day;
       rule.origenPendienteUuid = null;
       return _isar.recurringRules.put(rule);
     });
@@ -135,8 +141,10 @@ class RecurringRepository {
         var next = rule.nextDate;
         // Límite de seguridad para evitar bucles infinitos por datos erróneos.
         var guard = 0;
-        while (rule.active && !next.isAfter(today) && guard < 1000) {
-          if (rule.endDate != null && next.isAfter(rule.endDate!)) break;
+        while (rule.active && diasEntre(next, today) >= 0 && guard < 1000) {
+          final fin = rule.endDate;
+          if (fin != null && diasEntre(fin, next) > 0) break;
+          rule.diaPreferido ??= rule.nextDate.day;
 
           final occurrenceUuid = recurringOccurrenceUuid(
             recurringRuleUuid: rule.uuid,

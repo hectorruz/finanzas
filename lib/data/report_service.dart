@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:isar_community/isar.dart';
 
 import '../core/db/isar_provider.dart';
+import '../core/planning/fechas_civiles.dart';
 import 'models/account.dart';
 import 'models/category.dart';
 import 'models/enums.dart';
@@ -350,10 +351,9 @@ class ReportService {
         o.comparison || o.coverCards.contains('blockComparison');
     ReportComparison? comparison;
     if (wantsComparison) {
-      final span = o.to.difference(o.from);
-      final prevTo = o.from.subtract(const Duration(milliseconds: 1));
-      final prevFrom = prevTo.subtract(span);
-      final prevTxns = await _query(prevFrom, prevTo, o, vigentes);
+      final previo = periodoAnterior(o.from, o.to);
+      final prevTxns = await _query(previo.desde,
+          finDia(desplazarDias(previo.hastaExclusivo, -1)), o, vigentes);
       var pi = 0, pe = 0;
       for (final t in prevTxns) {
         if (t.type == TransactionType.income) pi += t.amountCents;
@@ -367,7 +367,7 @@ class ReportService {
     final wantsAverages = o.averages || o.coverCards.contains('blockAverages');
     ReportAverages? averages;
     if (wantsAverages) {
-      final days = o.to.difference(o.from).inDays + 1;
+      final days = diasEntre(o.from, o.to) + 1;
       final safeDays = days <= 0 ? 1 : days;
       averages = ReportAverages(
         avgDailyExpense: expense ~/ safeDays,
@@ -475,8 +475,7 @@ class ReportService {
   DateTime _bucketStart(DateTime d, EvolutionGranularity g) {
     switch (g) {
       case EvolutionGranularity.weekly:
-        final monday = d.subtract(Duration(days: d.weekday - 1));
-        return DateTime(monday.year, monday.month, monday.day);
+        return desplazarDias(d, 1 - d.weekday);
       case EvolutionGranularity.monthly:
         return DateTime(d.year, d.month, 1);
       case EvolutionGranularity.yearly:

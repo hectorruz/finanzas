@@ -11,7 +11,6 @@ import '../../data/models/recurring_rule.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/recurring_repository.dart';
-import '../notifications/notification_service.dart';
 import '../../shared/widgets/amount_field.dart';
 import '../../shared/widgets/revisar_reactivacion.dart';
 import '../../shared/widgets/entity_picker_field.dart';
@@ -133,15 +132,12 @@ class _RecurringEditorScreenState extends ConsumerState<RecurringEditorScreen> {
     }
     // Generar de inmediato cualquier ocurrencia ya vencida.
     await ref.read(recurringRepositoryProvider).materializeDue();
-    // Reprogramar los avisos con la configuración nueva.
-    await ref.read(recurringNotificationServiceProvider).rescheduleAll();
     if (mounted) Navigator.of(context).pop();
   }
 
   Future<void> _delete() async {
     if (_existing == null) return;
     await ref.read(recurringRepositoryProvider).delete(_existing!.id);
-    await ref.read(recurringNotificationServiceProvider).rescheduleAll();
     if (mounted) Navigator.of(context).pop();
   }
 

@@ -1,5 +1,6 @@
 import 'package:isar_community/isar.dart';
 
+import '../../core/planning/calendario_recurrente.dart';
 import '../../core/sync/syncable.dart';
 import 'enums.dart';
 
@@ -40,6 +41,9 @@ class RecurringRule implements Syncable {
   /// Próxima fecha en la que debe generarse una ocurrencia.
   DateTime nextDate = DateTime.now();
 
+  /// Día original de una regla mensual o anual. Las anteriores usan nextDate.
+  int? diaPreferido;
+
   /// Fecha de fin opcional; si es null, no caduca.
   DateTime? endDate;
 
@@ -72,16 +76,10 @@ class RecurringRule implements Syncable {
   RecurringRule();
 
   /// Calcula la siguiente fecha a partir de [from] según frecuencia e intervalo.
-  DateTime advance(DateTime from) {
-    switch (frequency) {
-      case RecurringFrequency.daily:
-        return from.add(Duration(days: interval));
-      case RecurringFrequency.weekly:
-        return from.add(Duration(days: 7 * interval));
-      case RecurringFrequency.monthly:
-        return DateTime(from.year, from.month + interval, from.day);
-      case RecurringFrequency.yearly:
-        return DateTime(from.year + interval, from.month, from.day);
-    }
-  }
+  DateTime advance(DateTime from) => siguienteOcurrencia(
+        from,
+        frequency,
+        interval,
+        diaPreferido: diaPreferido ?? nextDate.day,
+      );
 }

@@ -160,6 +160,8 @@ class ApiSerializer {
         'frequency': r.frequency.name,
         'interval': r.interval,
         'nextDate': r.nextDate.toIso8601String(),
+        if (r.diaPreferido != null) 'diaPreferido': r.diaPreferido,
+        if (r.origenPendienteUuid != null) 'origenPendiente': true,
         'endDate': r.endDate?.toIso8601String(),
         'active': r.active,
         if (r.motivoPausa != null) 'motivoPausa': r.motivoPausa,

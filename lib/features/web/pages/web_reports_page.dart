@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/planning/fechas_civiles.dart';
 import '../../../data/models/enums.dart';
 import '../../../data/report_config.dart';
 import '../../../shared/widgets/report_cover_cards_editor.dart';
@@ -100,15 +101,16 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
     final settings = ref.watch(webSettingsProvider).valueOrNull ?? SettingsDto();
     final config = ReportConfig.decode(settings.reportConfig);
 
-    final fromDay = DateTime(_from.year, _from.month, _from.day);
-    final toDay = DateTime(_to.year, _to.month, _to.day, 23, 59, 59);
-    final summary = periodSummary(txns, from: fromDay, to: toDay);
+    final fromDay = inicioDia(_from);
+    final toDay = inicioDia(_to);
+    final hastaExclusivo = desplazarDias(toDay, 1);
+    final summary = periodSummary(txns, from: fromDay, to: hastaExclusivo);
 
     // Periodo anterior de igual longitud (para comparativa).
-    final lengthDays = toDay.difference(fromDay).inDays + 1;
-    final prevTo = fromDay.subtract(const Duration(seconds: 1));
-    final prevFrom = fromDay.subtract(Duration(days: lengthDays));
-    final prevSummary = periodSummary(txns, from: prevFrom, to: prevTo);
+    final lengthDays = diasEntre(fromDay, toDay) + 1;
+    final previo = periodoAnterior(fromDay, toDay);
+    final prevSummary =
+        periodSummary(txns, from: previo.desde, to: previo.hastaExclusivo);
 
     final buckets = monthlyTotalsBetween(txns, from: fromDay, to: toDay);
     final breakdown = categoryBreakdown(
@@ -118,7 +120,7 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
           ? TransactionType.income
           : TransactionType.expense,
       from: fromDay,
-      to: toDay.add(const Duration(seconds: 1)),
+      to: hastaExclusivo,
     );
     final days = lengthDays < 1 ? 1 : lengthDays;
     final avgExpensePerDay = summary.expenseCents ~/ days;
@@ -198,7 +200,7 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
           Text('Comparativa de cuentas',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          WebAccountCompareView(from: fromDay, to: toDay),
+          WebAccountCompareView(from: fromDay, to: hastaExclusivo),
           const SizedBox(height: 16),
           _downloadCard(context, config),
         ],

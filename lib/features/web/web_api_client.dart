@@ -34,6 +34,12 @@ class WebApiClient {
         queryParameters: (query != null && query.isNotEmpty) ? query : null,
       );
 
+  Future<String> revisionDatos() async {
+    final res = await _client.get(_uri('/api/changes'), headers: _headers);
+    _ok(res);
+    return (jsonDecode(res.body) as Map<String, dynamic>)['revision'] as String;
+  }
+
   /// Empareja con el móvil usando el PIN; guarda y devuelve el token.
   Future<String> pair({
     required String pin,

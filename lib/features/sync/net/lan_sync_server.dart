@@ -96,12 +96,14 @@ class LanSyncServer {
     final server =
         await HttpServer.bind(InternetAddress.anyIPv4, port, shared: true);
     _server = server;
+    _dataApi.observarDatos();
     server.listen(_handle, onError: (_) {});
     return server.port;
   }
 
   Future<void> stop() async {
     await _server?.close(force: true);
+    await _dataApi.dejarDeObservarDatos();
     _server = null;
     _sessions.clear();
     _descargas.clear();

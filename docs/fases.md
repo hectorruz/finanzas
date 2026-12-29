@@ -6,8 +6,8 @@ Estado registrado el 20 de diciembre de 2026. Los números de caso remiten a la 
 | --- | --- | --- |
 | 1 | Protección y recuperación de datos | [Estable v1.7.1](https://github.com/hectorruz/finanzas/releases/tag/v1.7.1) publicada en GitHub |
 | 2 | Integridad del libro de movimientos | [Beta v1.8.0-beta.1](https://github.com/hectorruz/finanzas/releases/tag/v1.8.0-beta.1) para pruebas físicas antes de integrar |
-| 3 | Calendario y presentación | Propuesta pendiente de iniciar |
-| 4 | Funciones nuevas | Propuesta pendiente de iniciar |
+| 3 | Calendario y presentación | [Beta acumulativa v1.9.0-beta.1](https://github.com/hectorruz/finanzas/releases/tag/v1.9.0-beta.1) para validación física |
+| 4 | Funciones nuevas | Primera entrega definida. Pendiente de iniciar tras validar la fase 3 |
 
 ## Fase 1 · Protección y recuperación de datos
 
@@ -45,6 +45,11 @@ Desde esta fase, publicar primero una beta numerada de cada fase y esperar la va
 
 ## Fase 3 · Calendario y presentación
 
+La rama parte de la beta de fase 2 e incluye el último `main` al abrirla. Se reserva el build 10016 para la primera estable de fase 2 y 10017 para esta beta. La fase 2 sigue pendiente de validación física. Si se publica otra revisión primero, vuelve a comprobar el build antes de emitir la siguiente versión.
+
+El día preferido es opcional en Isar y viaja en copia y sincronización. Una regla antigua toma como referencia la próxima fecha que tenga guardada. Si una versión anterior ya saltó febrero o movió el día original, revisa la próxima fecha en el editor. Actualiza los dos móviles vinculados para conservar el mismo calendario.
+
+
 | Trabajo | Criterio de aceptación |
 | --- | --- |
 | Calendario compartido en recurrentes, avisos y previsión web · caso 07 | Una regla del día 31 utiliza el último día de febrero y recupera el 31 en marzo. Incluir años bisiestos |
@@ -53,6 +58,15 @@ Desde esta fase, publicar primero una beta numerada de cada fase y esperar la va
 | Búsqueda, filtros y OCR · casos 20–22 | Quitar un límite conserva el otro. La búsqueda web coincide con el móvil. El OCR tardío actualiza el importe cuando el usuario aún no lo ha editado |
 | Objetivos web adaptables · caso 23 | El planificador se abre y se puede usar también a 960 px |
 | Reprogramación de avisos | Verificar altas, cambios y bajas de recurrentes desde web y sincronización, además del cambio de día |
+
+**Verificación local.** Pasaron las 402 pruebas Flutter en UTC y en Europe/Madrid. Pasaron 1 prueba nativa del móvil, 11 de Wear OS y 18 del actualizador. Se regeneró Isar y compiló la webapp. El analizador mantiene las advertencias heredadas.
+
+### Validación en dispositivos
+
+- Móvil y web. Crear una regla del 31 en año común y bisiesto y comprobar la próxima fecha y la previsión. Crear, cambiar y borrar un aviso desde web y desde el otro móvil vinculado. Confirmar que el sistema conserva los recordatorios de otras funciones.
+- Panel. Mantener el navegador abierto, editar una cuenta y un ticket en el móvil y esperar al ciclo de actualización web. Comprobar saldos y comparativa al cruzar el fin de mes con un cobro diferido y al reanudar el móvil.
+- Presentación. Comparar la vista previa de octubre con PDF y Excel. Escanear un ticket, corregir el importe mientras llega el OCR y comprobar lo guardado. Abrir la planificación web a 960 px con el ojo abierto y cerrado.
+- Regresión de la fase 2. Completar su lista de validación física, incluido Wear OS, antes de integrar.
 
 ## Fase 4 · Funciones nuevas
 
@@ -65,8 +79,20 @@ El orden procede de la evaluación. Empezar por disponibilidad y revisión de pa
 5. **Papelera e historial de cambios.** Recuperar registros y sus relaciones y previsualizar la propagación. Amplía el respaldo único de la fase 1.
 6. **Gasto dividido.** Varias categorías para un solo cargo bancario, conservando el total en céntimos en informes, copias, sincronización y web.
 
+### Primera entrega preparada
+
+**Disponible hasta cobrar.** Preparar una función pura en `lib/core/planning/` que reciba fecha civil de corte, cuentas seleccionadas, saldo líquido de partida y movimientos previstos. El primer alcance permite elegir la próxima fecha de cobro y simular hasta la víspera. Separar cargos ya registrados con cobro futuro de cuotas todavía sin generar. Para deduplicar, usar `recurringOccurrenceUuid` y la fecha de la ocurrencia, incluyendo supresiones explícitas por borrado. Aplicar `plannedChargeDate` al cargo recurrente y presentar saldo inicial, partidas por día y saldo mínimo con la lista que permite recomponerlo al céntimo. Una transferencia entre dos cuentas seleccionadas suma cero. El interés estimado de depósitos y Letras se excluye del efectivo. Mostrar la misma previsión en Inicio y en el panel web y aplicar el modo privacidad a toda cifra visible o accesible.
+
+Primeras pruebas de aceptación. Comparar móvil y web con las mismas cuentas y fecha de nómina. Incluir una cuota ya generada con cobro diferido, una cuota del día 31, una transferencia que cruza la selección, un depósito con interés proyectado y un cargo efectivo el día de cobro. Verificar el saldo mínimo y que la vista no duplica el importe de la cuota.
+
+**Bandeja de revisión.** Usar de entrada los candidatos locales de pagos, los tickets sin movimiento y el motivo de pausa de la regla. Reutilizar `PaymentIngestService`, `ReceiptSaveService` y `RecurringRepository` para resolverlos. Mostrar qué cambiará en el libro antes de confirmar. Mantener privadas en el móvil las huellas y el origen capturado por Android. En la web, usar las fuentes que viajan por la API y resolver los cambios del libro con sus revisiones de registro. Para deshacer, comprobar que el movimiento, el ticket o la regla conserva la revisión que dejó la acción. Si hubo una edición posterior, pedir revisión antes de revertir.
+
+Primeras pruebas de aceptación. Dos compras del mismo importe y comercio se pueden conservar por separado. Un ticket que confirma un pago existente se vincula sin un segundo gasto. Una regla pausada vuelve a exigir cuenta válida y próxima fecha. Tras reiniciar o reconectar Wear, los candidatos no resucitan después de resolverlos. Probar también el deshacer y la edición concurrente en navegador.
+
+**Comprobación de compatibilidad.** Antes de persistir nuevas preferencias o colecciones, ejecutar restauración de copias v1–v3 y una ida y vuelta con dos bases Isar. Cubrir un vinculado anterior, un campo ausente, un borrado y una revisión concurrente. La beta de fase 4 puede empezar con preferencias de sesión y datos existentes. Presupuestos, CSV, papelera ampliada y gasto dividido quedan en las entregas posteriores del orden anterior.
+
 Los hallazgos transversales de rendimiento, transporte LAN, privacidad y mantenimiento siguen en la [evaluación original](evaluacion-1.7.0.md). Conviene abrirlos como trabajos independientes según el alcance que se acuerde.
 
 ## Continuar en otro chat
 
-Abre el proyecto Finanzas y usa una indicación como «Lee `AGENTS.md` y `docs/fases.md` y prepara la fase 3». Comprueba la rama, el estado del árbol y qué commits están integrados antes de editar. El ajuste local de `analysis_options.yaml` quedó incorporado en `92cf7db`. Actualiza esta hoja al iniciar o cerrar una fase, con los commits, resultados y comprobaciones pendientes.
+Abre el proyecto Finanzas y usa una indicación como «Lee `AGENTS.md` y `docs/fases.md` y retoma la primera entrega de la fase 4». Comprueba la rama, el estado del árbol y qué commits están integrados antes de editar. El ajuste local de `analysis_options.yaml` quedó incorporado en `92cf7db`. Actualiza esta hoja al iniciar o cerrar una fase, con los commits, resultados y comprobaciones pendientes.

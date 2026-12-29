@@ -1,3 +1,4 @@
+import '../../../core/planning/fechas_civiles.dart';
 import '../../../data/models/enums.dart';
 import '../web_models.dart';
 
@@ -47,22 +48,23 @@ class BalancePoint {
 /// Efecto de un movimiento sobre el **balance total** (la suma de todas las
 /// cuentas propias): un ingreso suma, un gasto resta, una transferencia no
 /// cambia el total (mueve dinero entre cuentas propias).
-int totalEffectCents(TransactionDto t) {
+int totalEffectCents(TransactionDto t, {Set<int>? accountIds}) {
+  final origen = accountIds == null || accountIds.contains(t.accountId);
   switch (t.type) {
     case TransactionType.income:
-      return t.amountCents;
+      return origen ? t.amountCents : 0;
     case TransactionType.expense:
-      return -t.amountCents;
+      return origen ? -t.amountCents : 0;
     case TransactionType.transfer:
-      return 0;
+      final destino = accountIds == null || accountIds.contains(t.toAccountId);
+      return (destino ? t.amountCents : 0) - (origen ? t.amountCents : 0);
   }
 }
 
 DateTime _firstOfMonth(DateTime d) => DateTime(d.year, d.month);
 
 DateTime _addMonths(DateTime d, int months) {
-  final total = d.month - 1 + months;
-  return DateTime(d.year + (total ~/ 12), (total % 12) + 1);
+  return DateTime(d.year, d.month + months);
 }
 
 /// Ingresos/gastos agrupados por mes, para los últimos [months] meses acabando
@@ -113,6 +115,10 @@ List<MonthBucket> monthlyTotalsBetween(
   final income = <DateTime, int>{};
   final expense = <DateTime, int>{};
   for (final t in txns) {
+    if (diasEntre(from, t.effectiveDate) < 0 ||
+        diasEntre(t.effectiveDate, to) < 0) {
+      continue;
+    }
     final m = _firstOfMonth(t.effectiveDate);
     if (m.isBefore(start) || m.isAfter(end)) continue;
     if (t.type == TransactionType.income) {
@@ -147,8 +153,7 @@ class PeriodSummary {
   int get netCents => incomeCents - expenseCents;
 }
 
-/// Totales de un periodo `[from, to)` (to exclusivo al final del día ya lo
-/// aplica el llamador si quiere; aquí es simplemente `!isAfter`).
+/// Totales del periodo desde [from] hasta [to], con fin exclusivo.
 PeriodSummary periodSummary(
   List<TransactionDto> txns, {
   required DateTime from,
@@ -156,7 +161,9 @@ PeriodSummary periodSummary(
 }) {
   var income = 0, expense = 0, count = 0;
   for (final t in txns) {
-    if (t.effectiveDate.isBefore(from) || t.effectiveDate.isAfter(to)) continue;
+    if (t.effectiveDate.isBefore(from) || !t.effectiveDate.isBefore(to)) {
+      continue;
+    }
     count++;
     if (t.type == TransactionType.income) income += t.amountCents;
     if (t.type == TransactionType.expense) expense += t.amountCents;
@@ -218,35 +225,36 @@ List<CategorySlice> categoryBreakdown(
 List<BalancePoint> balanceEvolution(
   List<TransactionDto> txns, {
   required int currentTotalCents,
+  Set<int>? accountIds,
   int days = 90,
   DateTime? now,
 }) {
-  final today = _dateOnly(now ?? DateTime.now());
-  final start = today.subtract(Duration(days: days - 1));
+  final today = inicioDia(now ?? DateTime.now());
+  final start = desplazarDias(today, 1 - days);
 
   // Efecto por día dentro de la ventana.
   final effectByDay = <DateTime, int>{};
   // Efecto total posterior a cada día lo obtenemos recorriendo hacia atrás.
   for (final t in txns) {
-    final d = _dateOnly(t.effectiveDate);
+    final fecha = t.effectiveDate;
+    final d = today.isUtc
+        ? DateTime.utc(fecha.year, fecha.month, fecha.day)
+        : DateTime(fecha.year, fecha.month, fecha.day);
     if (d.isBefore(start) || d.isAfter(today)) continue;
-    effectByDay[d] = (effectByDay[d] ?? 0) + totalEffectCents(t);
+    effectByDay[d] =
+        (effectByDay[d] ?? 0) + totalEffectCents(t, accountIds: accountIds);
   }
 
   // Reconstruye hacia atrás: balance al cierre de cada día.
   final points = <BalancePoint>[];
   var running = currentTotalCents;
-  for (var d = today;
-      !d.isBefore(start);
-      d = d.subtract(const Duration(days: 1))) {
+  for (var d = today; !d.isBefore(start); d = desplazarDias(d, -1)) {
     points.add(BalancePoint(d, running));
     running -=
         effectByDay[d] ?? 0; // deshace el día para llegar al día anterior
   }
   return points.reversed.toList();
 }
-
-DateTime _dateOnly(DateTime d) => DateTime(d.year, d.month, d.day);
 
 /// Variación porcentual de gasto de este mes respecto al anterior (útil para el
 /// KPI "vs. mes anterior"). Devuelve `null` si el mes anterior fue 0.

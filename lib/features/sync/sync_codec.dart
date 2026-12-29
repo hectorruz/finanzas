@@ -102,6 +102,7 @@ class SyncCodec {
           'frequency': r.frequency.name,
           'interval': r.interval,
           'nextDate': r.nextDate.toIso8601String(),
+          if (r.diaPreferido != null) 'diaPreferido': r.diaPreferido,
           'endDate': r.endDate?.toIso8601String(),
           'active': r.active,
           if (r.motivoPausa != null) 'motivoPausa': r.motivoPausa,
@@ -257,6 +258,7 @@ class SyncCodec {
           d['frequency'] as String?, RecurringFrequency.monthly)
       ..interval = d['interval'] as int? ?? 1
       ..nextDate = DateTime.parse(d['nextDate'] as String)
+      ..diaPreferido = d['diaPreferido'] as int?
       ..endDate =
           d['endDate'] == null ? null : DateTime.parse(d['endDate'] as String)
       ..active = d['active'] as bool? ?? true

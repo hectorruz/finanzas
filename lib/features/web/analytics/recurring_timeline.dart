@@ -1,3 +1,5 @@
+import '../../../core/planning/calendario_recurrente.dart';
+import '../../../core/planning/fechas_civiles.dart';
 import '../../../data/models/enums.dart';
 import '../web_models.dart';
 
@@ -15,29 +17,6 @@ class RecurringOccurrence {
           : -rule.amountCents;
 }
 
-DateTime _addMonths(DateTime d, int months) {
-  final total = d.month - 1 + months;
-  final year = d.year + (total ~/ 12);
-  final month = (total % 12) + 1;
-  final day = d.day;
-  final lastDay = DateTime(year, month + 1, 0).day;
-  return DateTime(year, month, day > lastDay ? lastDay : day);
-}
-
-DateTime _advance(DateTime d, RecurringFrequency freq, int interval) {
-  final step = interval < 1 ? 1 : interval;
-  switch (freq) {
-    case RecurringFrequency.daily:
-      return d.add(Duration(days: step));
-    case RecurringFrequency.weekly:
-      return d.add(Duration(days: 7 * step));
-    case RecurringFrequency.monthly:
-      return _addMonths(d, step);
-    case RecurringFrequency.yearly:
-      return _addMonths(d, 12 * step);
-  }
-}
-
 /// Ocurrencias de una regla activa dentro de `[from, to]`, respetando su
 /// `endDate`. Empieza en `nextDate` y avanza por frecuencia×intervalo. Acota el
 /// número de iteraciones por seguridad.
@@ -46,15 +25,16 @@ List<DateTime> occurrencesOf(
   required DateTime from,
   required DateTime to,
 }) {
-  if (!rule.active) return const [];
+  if (!rule.active || rule.origenPendiente) return const [];
   final out = <DateTime>[];
   var d = rule.nextDate;
   var guard = 0;
-  while (!d.isAfter(to) && guard++ < 1000) {
-    final beyondEnd = rule.endDate != null && d.isAfter(rule.endDate!);
+  while (diasEntre(d, to) >= 0 && guard++ < 1000) {
+    final beyondEnd = rule.endDate != null && diasEntre(rule.endDate!, d) > 0;
     if (beyondEnd) break;
-    if (!d.isBefore(from)) out.add(d);
-    d = _advance(d, rule.frequency, rule.interval);
+    if (diasEntre(from, d) >= 0) out.add(d);
+    d = siguienteOcurrencia(d, rule.frequency, rule.interval,
+        diaPreferido: rule.diaPreferido ?? rule.nextDate.day);
   }
   return out;
 }

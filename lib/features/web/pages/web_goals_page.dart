@@ -23,6 +23,31 @@ class WebGoalsPage extends ConsumerStatefulWidget {
 class _WebGoalsPageState extends ConsumerState<WebGoalsPage> {
   int? _selectedId;
 
+  void _abrirPlanificador(GoalDto goal) {
+    showDialog<void>(
+      context: context,
+      builder: (context) => Dialog(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: SingleChildScrollView(
+            child: Consumer(
+              builder: (context, ref, _) => ref.watch(webHideAmountsProvider)
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child:
+                          Text('Muestra los importes para usar el simulador.'),
+                    )
+                  : _Workbench(
+                      goal: goal,
+                      onClose: () => Navigator.of(context).pop(),
+                    ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final ocultar = ref.watch(webHideAmountsProvider);
@@ -88,7 +113,13 @@ class _WebGoalsPageState extends ConsumerState<WebGoalsPage> {
                     goal: g,
                     ocultar: ocultar,
                     selected: g.id == _selectedId,
-                    onTap: () => setState(() => _selectedId = g.id),
+                    onTap: () {
+                      if (wide) {
+                        setState(() => _selectedId = g.id);
+                      } else {
+                        _abrirPlanificador(g);
+                      }
+                    },
                     onEdit: () => showDialog(
                         context: context,
                         builder: (_) => WebGoalDialog(existing: g)),

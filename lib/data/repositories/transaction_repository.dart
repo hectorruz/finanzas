@@ -45,14 +45,16 @@ class TransactionFilter {
       maxCents == null &&
       query.trim().isEmpty;
 
+  static const _sinCambios = Object();
+
   TransactionFilter copyWith({
     DateTime? from,
     DateTime? to,
     Set<TransactionType>? types,
     Set<int>? accountIds,
     Set<int>? categoryIds,
-    int? minCents,
-    int? maxCents,
+    Object? minCents = _sinCambios,
+    Object? maxCents = _sinCambios,
     String? query,
     TransactionSort? sort,
     bool clearDates = false,
@@ -64,8 +66,12 @@ class TransactionFilter {
       types: types ?? this.types,
       accountIds: accountIds ?? this.accountIds,
       categoryIds: categoryIds ?? this.categoryIds,
-      minCents: clearAmounts ? null : (minCents ?? this.minCents),
-      maxCents: clearAmounts ? null : (maxCents ?? this.maxCents),
+      minCents: clearAmounts
+          ? null
+          : (minCents == _sinCambios ? this.minCents : minCents as int?),
+      maxCents: clearAmounts
+          ? null
+          : (maxCents == _sinCambios ? this.maxCents : maxCents as int?),
       query: query ?? this.query,
       sort: sort ?? this.sort,
     );
@@ -281,14 +287,14 @@ class TransactionRepository {
     return filtered;
   }
 
-  /// Suma con signo de los movimientos en un rango (para comparativas).
+  /// Suma los movimientos en el rango [from, to), para comparativas.
   Future<({int income, int expense})> totalsBetween(
     DateTime from,
     DateTime to,
   ) async {
     final txns = (await _isar.transactions.filter().deletedAtIsNull().findAll())
         .where((t) =>
-            !t.effectiveDate.isBefore(from) && !t.effectiveDate.isAfter(to));
+            !t.effectiveDate.isBefore(from) && t.effectiveDate.isBefore(to));
     var income = 0;
     var expense = 0;
     for (final t in txns) {

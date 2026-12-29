@@ -440,6 +440,7 @@ const _labels = <String, String>{
   'monthlyContributionCents': 'Aporte/mes',
   'date': 'Fecha',
   'nextDate': 'Próxima',
+  'diaPreferido': 'Día del mes preferido',
   'endDate': 'Fin',
   'deadline': 'Fecha límite',
   'note': 'Nota',

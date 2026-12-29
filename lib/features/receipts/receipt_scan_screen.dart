@@ -50,6 +50,7 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
   bool _loading = false;
   String _rawText = '';
   int? _cents;
+  bool _totalEditado = false;
   DateTime _date = DateTime.now();
   int? _categoryId;
   int? _accountId;
@@ -109,7 +110,7 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
 
   Future<void> _pick(ImageSource source) async {
     final file = await _picker.pickImage(source: source, imageQuality: 85);
-    if (file == null) return;
+    if (file == null || !mounted || _processing) return;
     setState(() {
       _imagePath = file.path;
       _imageChanged = true;
@@ -123,11 +124,15 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
         if ((parsed.merchant ?? '').isNotEmpty) {
           _merchantController.text = parsed.merchant!;
         }
-        if (parsed.totalCents != null) _cents = parsed.totalCents;
+        if (!_totalEditado && parsed.totalCents != null) {
+          _cents = parsed.totalCents;
+        }
         if (parsed.date != null) _date = parsed.date!;
         _suggestedCategory = parsed.suggestedCategory;
         _merchantConfident = parsed.merchantConfident;
-        _totalConfident = parsed.totalConfident && parsed.totalCents != null;
+        if (!_totalEditado) {
+          _totalConfident = parsed.totalConfident && parsed.totalCents != null;
+        }
         _dateDetected = parsed.date != null;
       });
       await _applyCategoryHints();
@@ -390,7 +395,15 @@ class _ReceiptScanScreenState extends ConsumerState<ReceiptScanScreen> {
                     initialCents: _cents,
                     label:
                         _totalConfident ? 'Total' : 'Total (dudoso: revísalo)',
-                    onChangedCents: (c) => _cents = c,
+                    onChangedCents: (c) {
+                      _cents = c;
+                      if (!_totalEditado) {
+                        setState(() {
+                          _totalEditado = true;
+                          _totalConfident = true;
+                        });
+                      }
+                    },
                   ),
                   const SizedBox(height: 16),
                   ListTile(

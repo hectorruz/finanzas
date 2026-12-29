@@ -344,6 +344,8 @@ class RecurringDto {
     this.frequency = RecurringFrequency.monthly,
     this.interval = 1,
     required this.nextDate,
+    this.diaPreferido,
+    this.origenPendiente = false,
     this.endDate,
     this.active = true,
     this.motivoPausa,
@@ -365,6 +367,8 @@ class RecurringDto {
   final RecurringFrequency frequency;
   final int interval;
   final DateTime nextDate;
+  final int? diaPreferido;
+  final bool origenPendiente;
   final DateTime? endDate;
   final bool active;
   final String? motivoPausa;
@@ -389,6 +393,8 @@ class RecurringDto {
             m['frequency'] as String?, RecurringFrequency.monthly),
         interval: m['interval'] as int? ?? 1,
         nextDate: DateTime.parse(m['nextDate'] as String),
+        diaPreferido: m['diaPreferido'] as int?,
+        origenPendiente: m['origenPendiente'] as bool? ?? false,
         endDate: (m['endDate'] as String?) == null
             ? null
             : DateTime.tryParse(m['endDate'] as String),

@@ -13,7 +13,6 @@ import 'data/repositories/recurring_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'data/seed_service.dart';
 import 'features/backup/backup_scheduler_service.dart';
-import 'features/notifications/notification_service.dart';
 import 'features/payments/payment_ingest_service.dart';
 import 'features/payments/payment_reader_sync.dart';
 import 'features/quick_add/quick_add_popup.dart';
@@ -121,12 +120,8 @@ Future<void> main() async {
   await SeedService(isar).seedIfEmpty();
   await RecurringRepository(isar).materializeDue();
 
-  // Reprogramar avisos (recurrentes + recordatorio de sync) sin bloquear el
-  // arranque. Ambos comparten el plugin de notificaciones (ver
-  // `local_notifications.dart`); la primera llamada síncrona a
-  // `ensureNotificationsInitialized()` gana y la otra espera el mismo future,
-  // así que no hay doble inicialización aunque ninguna de las dos se espere.
-  unawaited(RecurringNotificationService(isar).rescheduleAll());
+  // El observador de recurrentes se conecta en FinanzasApp.
+  // El recordatorio de sincronización usa el mismo plugin.
   unawaited(SyncReminderService(SettingsRepository(isar)).reschedule());
 
   // Lectura de notificaciones de pago: sincroniza al servicio nativo las apps

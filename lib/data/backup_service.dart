@@ -373,6 +373,7 @@ class BackupService {
         'frequency': r.frequency.name,
         'interval': r.interval,
         'nextDate': r.nextDate.toIso8601String(),
+        if (r.diaPreferido != null) 'diaPreferido': r.diaPreferido,
         'endDate': r.endDate?.toIso8601String(),
         'active': r.active,
         if (r.motivoPausa != null) 'motivoPausa': r.motivoPausa,
@@ -397,6 +398,7 @@ class BackupService {
             m['frequency'] as String?, RecurringFrequency.monthly)
         ..interval = m['interval'] as int? ?? 1
         ..nextDate = DateTime.parse(m['nextDate'] as String)
+        ..diaPreferido = m['diaPreferido'] as int?
         ..endDate =
             m['endDate'] == null ? null : DateTime.parse(m['endDate'] as String)
         ..active = m['active'] as bool? ?? true

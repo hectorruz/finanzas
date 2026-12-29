@@ -1,4 +1,5 @@
 import '../../core/money/money.dart';
+import '../../core/planning/fechas_civiles.dart';
 import '../../data/models/recurring_rule.dart';
 
 /// Un aviso planificado para una regla recurrente. Es un dato puro (sin plugin)
@@ -21,8 +22,7 @@ class PlannedNotification {
 /// Momento del aviso para la ocurrencia [occurrence] de [rule]: `notifyDaysBefore`
 /// días antes, a la hora configurada (hora local).
 DateTime computeNotifyTime(RecurringRule rule, DateTime occurrence) {
-  final day = DateTime(occurrence.year, occurrence.month, occurrence.day)
-      .subtract(Duration(days: rule.notifyDaysBefore));
+  final day = desplazarDias(occurrence, -rule.notifyDaysBefore);
   return DateTime(
       day.year, day.month, day.day, rule.notifyHour, rule.notifyMinute);
 }
@@ -36,8 +36,10 @@ DateTime computeNotifyTime(RecurringRule rule, DateTime occurrence) {
 List<PlannedNotification> planNotifications(
   List<RecurringRule> rules, {
   DateTime? now,
+  Map<int, int> importesAnotadosHoy = const {},
 }) {
   final at = now ?? DateTime.now();
+  final hoy = inicioDia(at);
   final out = <PlannedNotification>[];
 
   for (final rule in rules) {
@@ -48,8 +50,21 @@ List<PlannedNotification> planNotifications(
     var occurrence = rule.nextDate;
     var guard = 0;
     DateTime? when;
-    while (guard < 366) {
-      if (rule.endDate != null && occurrence.isAfter(rule.endDate!)) break;
+    var importe = rule.amountCents;
+    // La materialización de medianoche no debe cancelar el aviso de ese día.
+    final anotado = importesAnotadosHoy[rule.id];
+    if (anotado != null &&
+        rule.notifyDaysBefore == 0 &&
+        (rule.endDate == null || diasEntre(hoy, rule.endDate!) >= 0)) {
+      final avisoHoy = computeNotifyTime(rule, hoy);
+      if (avisoHoy.isAfter(at)) {
+        when = avisoHoy;
+        importe = anotado;
+      }
+    }
+    while (when == null && guard < 366) {
+      final fin = rule.endDate;
+      if (fin != null && diasEntre(fin, occurrence) > 0) break;
       final t = computeNotifyTime(rule, occurrence);
       if (t.isAfter(at)) {
         when = t;
@@ -63,7 +78,7 @@ List<PlannedNotification> planNotifications(
     out.add(PlannedNotification(
       id: rule.id,
       title: rule.name.isEmpty ? 'Cargo recurrente' : rule.name,
-      body: _bodyFor(rule, occurrence),
+      body: _bodyFor(rule, importe),
       when: when,
     ));
   }
@@ -72,8 +87,8 @@ List<PlannedNotification> planNotifications(
   return out;
 }
 
-String _bodyFor(RecurringRule rule, DateTime occurrence) {
-  final amount = Money(rule.amountCents).format();
+String _bodyFor(RecurringRule rule, int importe) {
+  final amount = Money(importe).format();
   final concept = rule.concept.isEmpty ? rule.name : rule.concept;
   switch (rule.notifyDaysBefore) {
     case 0:

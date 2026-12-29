@@ -10,12 +10,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/db/isar_provider.dart';
 import 'core/notifications/local_notifications.dart';
+import 'core/planning/dia_civil_provider.dart';
 import 'core/platform/quick_tile.dart';
 import 'core/platform/secure_screen.dart';
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'data/repositories/recurring_repository.dart';
 import 'data/repositories/settings_repository.dart';
 import 'features/backup/backup_scheduler_service.dart';
+import 'features/notifications/notification_service.dart';
 import 'features/payments/payment_ingest_service.dart';
 import 'features/security/app_lock_gate.dart';
 import 'features/security/privacy_screen_gate.dart';
@@ -33,11 +36,24 @@ class FinanzasApp extends ConsumerStatefulWidget {
 class _FinanzasAppState extends ConsumerState<FinanzasApp>
     with WidgetsBindingObserver {
   StreamSubscription<List<ConnectivityResult>>? _connSub;
+  StreamSubscription<void>? _avisosRecurrentes;
+  final _mensajes = GlobalKey<ScaffoldMessengerState>();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final avisos = ref.read(recurringNotificationServiceProvider);
+    _avisosRecurrentes = avisos.observarCambios().listen(
+          (_) {},
+          onError: _mostrarErrorRecurrentes,
+        );
+    ref.listenManual(diaCivilProvider, (anterior, siguiente) {
+      final hoy = siguiente.valueOrNull;
+      if (hoy != null && anterior?.valueOrNull != null) {
+        unawaited(_actualizarRecurrentes(avisos));
+      }
+    });
     // Auto-sync al detectar que este dispositivo (vinculado) entra en una Wi-Fi:
     // si el principal está en la misma red, se pone al día solo. Mejor esfuerzo.
     _connSub = Connectivity()
@@ -80,6 +96,7 @@ class _FinanzasAppState extends ConsumerState<FinanzasApp>
   void dispose() {
     FlutterForegroundTask.removeTaskDataCallback(_onForegroundTaskData);
     _connSub?.cancel();
+    _avisosRecurrentes?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -105,6 +122,27 @@ class _FinanzasAppState extends ConsumerState<FinanzasApp>
       unawaited(
           BackupSchedulerService(ref.read(isarProvider)).runIfDue());
     }
+  }
+
+  Future<void> _actualizarRecurrentes(
+      RecurringNotificationService avisos) async {
+    try {
+      await ref.read(recurringRepositoryProvider).materializeDue();
+      await avisos.rescheduleAll();
+    } catch (error) {
+      _mostrarErrorRecurrentes(error);
+    }
+  }
+
+  void _mostrarErrorRecurrentes(Object error) {
+    if (_mensajes.currentState == null) {
+      debugPrint('No se pudieron actualizar las recurrentes: $error');
+      return;
+    }
+    _mensajes.currentState!.showSnackBar(
+      SnackBar(
+          content: Text('No se pudieron actualizar las recurrentes: $error')),
+    );
   }
 
   void _onConnectivityChanged(List<ConnectivityResult> results) {
@@ -187,6 +225,7 @@ class _FinanzasAppState extends ConsumerState<FinanzasApp>
 
         return MaterialApp.router(
           title: 'Finanzas',
+          scaffoldMessengerKey: _mensajes,
           debugShowCheckedModeBanner: false,
           routerConfig: router,
           builder: (context, child) => SafeArea(

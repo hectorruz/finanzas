@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/planning/dia_civil_provider.dart';
 import 'web_movement_dialog.dart';
 import 'web_providers.dart';
 import 'web_router.dart';
@@ -18,6 +19,20 @@ class WebShell extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final revision = ref.watch(webRevisionDatosProvider);
+    ref.listen(webRevisionDatosProvider, (anterior, siguiente) {
+      final actual = siguiente.valueOrNull;
+      if (!siguiente.hasError &&
+          actual != null &&
+          (actual != anterior?.valueOrNull || anterior?.hasError == true)) {
+        bumpWebRefresh(ref);
+      }
+    });
+    ref.listen(diaCivilProvider, (anterior, siguiente) {
+      if (anterior?.valueOrNull != null && siguiente.valueOrNull != null) {
+        bumpWebRefresh(ref);
+      }
+    });
     return LayoutBuilder(builder: (context, constraints) {
       final wide = constraints.maxWidth >= 1080;
       final medium = constraints.maxWidth >= 760;
@@ -44,6 +59,11 @@ class WebShell extends ConsumerWidget {
           children: [
             _TopBar(showMenu: useDrawer),
             const Divider(height: 1),
+            if (revision.hasError)
+              const Padding(
+                padding: EdgeInsets.all(8),
+                child: Text('No se pudo comprobar si hay cambios en el móvil.'),
+              ),
             Expanded(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,

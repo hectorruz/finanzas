@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import '../../../core/planning/dia_civil_provider.dart';
+import '../../../core/planning/fechas_civiles.dart';
 import '../../../data/models/enums.dart';
 import '../analytics/recurring_timeline.dart';
 import '../dialogs/web_recurring_dialog.dart';
@@ -205,8 +207,8 @@ class _Timeline extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final now = DateTime.now();
-    final to = now.add(const Duration(days: 60));
+    final now = ref.watch(diaCivilProvider).valueOrNull ?? DateTime.now();
+    final to = desplazarDias(now, 60);
     final occ = upcomingTimeline(rules, from: now, to: to);
     final income = occ
         .where((o) => o.signedCents > 0)

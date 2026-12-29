@@ -1,13 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:isar_community/isar.dart';
+import 'package:uuid/uuid.dart';
 
+import '../../../core/planning/fechas_civiles.dart';
 import '../../../data/models/account.dart';
+import '../../../data/models/app_settings.dart';
 import '../../../data/models/category.dart';
 import '../../../data/models/enums.dart';
 import '../../../data/models/goal.dart';
 import '../../../data/models/recurring_rule.dart';
+import '../../../data/models/receipt.dart';
 import '../../../data/models/transaction.dart';
 import '../../../data/repositories/account_repository.dart';
 import '../../../data/repositories/category_repository.dart';
@@ -55,6 +60,31 @@ class DataApi {
   final SettingsRepository _settings;
   final ApiSerializer _ser = const ApiSerializer();
 
+  final _observadores = <StreamSubscription<void>>[];
+  String _sesion = '';
+  int _revisionDatos = 0;
+
+  void observarDatos() {
+    _sesion = const Uuid().v4();
+    _revisionDatos = 0;
+    for (final cambios in [
+      _isar.accounts.watchLazy(),
+      _isar.categories.watchLazy(),
+      _isar.transactions.watchLazy(),
+      _isar.receipts.watchLazy(),
+      _isar.recurringRules.watchLazy(),
+      _isar.goals.watchLazy(),
+      _isar.settings.watchLazy(),
+    ]) {
+      _observadores.add(cambios.listen((_) => _revisionDatos++));
+    }
+  }
+
+  Future<void> dejarDeObservarDatos() async {
+    await Future.wait(_observadores.map((observador) => observador.cancel()));
+    _observadores.clear();
+  }
+
   static bool handles(String path) => path.startsWith('/api/');
 
   String? _revision(HttpRequest req) => req.headers.value('x-revision');
@@ -63,6 +93,9 @@ class DataApi {
     final path = req.uri.path;
     final method = req.method;
     try {
+      if (method == 'GET' && path == '/api/changes') {
+        return _json(req, 200, {'revision': '$_sesion:$_revisionDatos'});
+      }
       // Cuentas
       if (method == 'GET' && path == '/api/accounts') {
         return await _getAccounts(req);
@@ -268,7 +301,20 @@ class DataApi {
       sort: enumByName(
           TransactionSort.values, q['sort'], TransactionSort.dateDesc),
     );
-    final txns = await _transactions.query(filter);
+    final buscar = filter.query.trim().isNotEmpty;
+    final txns = await _transactions.query(
+      filter,
+      accountNames: {
+        if (buscar)
+          for (final cuenta in await _accounts.all()) cuenta.id: cuenta.name,
+      },
+      categoryNames: {
+        if (buscar)
+          for (final categoria
+              in await _isar.categories.filter().deletedAtIsNull().findAll())
+            categoria.id: categoria.name,
+      },
+    );
     _jsonList(req, txns.map(_ser.transaction).toList());
   }
 
@@ -503,8 +549,8 @@ class DataApi {
         : DateTime.parse(body['to'] as String);
     final config = ReportConfig.decode(jsonEncode(body));
     final data = await _reports.build(config.toOptions(
-      from: DateTime(from.year, from.month, from.day),
-      to: DateTime(to.year, to.month, to.day, 23, 59, 59, 999),
+      from: inicioDia(from),
+      to: finDia(to),
     ));
     final file =
         pdf ? await buildReportPdf(data) : await buildReportExcel(data);

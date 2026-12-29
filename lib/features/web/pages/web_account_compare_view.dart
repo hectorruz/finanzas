@@ -24,7 +24,7 @@ class WebAccountCompareView extends ConsumerWidget {
     final expense = <int, int>{};
     final count = <int, int>{};
     for (final t in txns) {
-      if (t.effectiveDate.isBefore(from) || t.effectiveDate.isAfter(to)) {
+      if (t.effectiveDate.isBefore(from) || !t.effectiveDate.isBefore(to)) {
         continue;
       }
       switch (t.type) {

@@ -31,6 +31,7 @@ class AmountField extends StatefulWidget {
 
 class _AmountFieldState extends State<AmountField> {
   late final TextEditingController _controller;
+  bool _editado = false;
 
   @override
   void initState() {
@@ -39,6 +40,14 @@ class _AmountFieldState extends State<AmountField> {
     _controller = TextEditingController(
       text: initial == null ? '' : Money.paraEditar(initial),
     );
+  }
+
+  @override
+  void didUpdateWidget(covariant AmountField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_editado || oldWidget.initialCents == widget.initialCents) return;
+    final cents = widget.initialCents;
+    _controller.text = cents == null ? '' : Money.paraEditar(cents);
   }
 
   @override
@@ -61,8 +70,11 @@ class _AmountFieldState extends State<AmountField> {
   String? _validar(String? texto) => Money.validarEntrada(texto,
       opcional: widget.allowZero, negativos: widget.negativos);
 
-  void _cambio(String texto) => widget.onChangedCents(
-      _validar(texto) == null ? Money.parseToCents(texto) : null);
+  void _cambio(String texto) {
+    _editado = true;
+    widget.onChangedCents(
+        _validar(texto) == null ? Money.parseToCents(texto) : null);
+  }
 
   @override
   Widget build(BuildContext context) {

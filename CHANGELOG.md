@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v1.9.0-beta.1
+
+- Las recurrentes mensuales y anuales se ajustan al último día del mes cuando falta el día elegido y lo recuperan cuando vuelve a existir. Móvil, avisos y previsión web usan la misma regla.
+- El interés, las medias diarias de informes y la gráfica web cuentan días naturales, también al cambiar la hora.
+- Inicio actualiza saldos y periodos al cambiar el día. El ranking sigue los cambios de tickets y la web detecta cambios del móvil mientras está conectada.
+- La búsqueda web encuentra nombres de cuentas y categorías. En el móvil puedes quitar un límite de importe y conservar el otro. El OCR rellena el importe si todavía no lo has editado.
+- El planificador de objetivos aparece en un diálogo cuando la ventana web es estrecha. Los avisos se reprograman tras editar por web o sincronizar.
+- Beta acumulativa para probar móvil y reloj. Haz una copia y actualiza ambos móviles vinculados antes de probar el calendario compartido.
+
 ## v1.8.0-beta.1
 
 - Beta de la fase 2. Haz una copia antes de instalar. Actualiza manualmente el móvil y el reloj con sus APK respectivos. Para volver al canal estable sin desinstalar tendrás que esperar a la versión 1.8.0 o posterior con un número de compilación mayor.

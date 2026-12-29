@@ -1,4 +1,16 @@
+import 'dart:async';
+import 'package:finanzas/core/planning/fechas_civiles.dart';
+import 'package:finanzas/data/models/receipt.dart';
+import 'package:finanzas/data/models/recurring_rule.dart';
+import 'package:finanzas/data/repositories/receipt_repository.dart';
+import 'package:finanzas/features/notifications/notification_service.dart';
+import 'package:finanzas/features/sync/sync_codec.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
+import 'package:flutter/services.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'dart:convert';
+import 'dart:io';
 import 'package:finanzas/data/repositories/transaction_repository.dart';
 import 'package:finanzas/features/wear/wear_command_service.dart';
 import 'package:finanzas/features/wear/wear_protocol.dart';
@@ -15,9 +27,13 @@ import 'package:finanzas/features/sync/sync_engine.dart';
 import 'package:finanzas/features/web/web_api_client.dart';
 import 'package:finanzas/features/web/web_models.dart';
 import 'package:isar_community/isar.dart';
+import 'package:http/io_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/test_isar.dart';
+
+// El binding de Flutter simula HTTP, pero aquí probamos el servidor real.
+class _HttpLocal extends HttpOverrides {}
 
 /// La API de datos de la webapp sobre HTTP real: emparejar, listar, crear y
 /// borrar movimientos, con token obligatorio.
@@ -52,7 +68,112 @@ void main() {
   WebApiClient client({String? token}) => WebApiClient(
         baseUri: Uri(scheme: 'http', host: '127.0.0.1', port: port),
         token: token,
+        client: IOClient(_HttpLocal().createHttpClient(null)),
       );
+
+  test('la búsqueda web usa los mismos nombres que el móvil', () async {
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    final categoria = (await c.categories()).single.id;
+    final id = await c.createTransaction(TransactionDto(
+        type: TransactionType.expense,
+        amountCents: 300,
+        concept: 'Cena',
+        date: DateTime(2026, 1, 1),
+        accountId: accountId,
+        categoryId: categoria));
+    for (final consulta in ['cena', 'BANCO', ' Comida ']) {
+      final encontrados = await c.transactions(query: consulta);
+      expect(encontrados.single.id, id);
+    }
+    expect(await c.transactions(query: 'otra'), isEmpty);
+  });
+
+  test('la revisión web cambia al editar cuentas y tickets en Isar', () async {
+    final c = client();
+    addTearDown(c.close);
+    await expectLater(c.revisionDatos(), throwsA(isA<WebApiException>()));
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    final previa = await c.revisionDatos();
+    final cuenta = (await db.accounts.get(accountId))!
+      ..initialBalanceCents = 45000;
+    await AccountRepository(db).save(cuenta);
+    final actual = await c.revisionDatos();
+    expect(actual, isNot(previa));
+    await ReceiptRepository(db).save(Receipt()
+      ..merchant = 'Tienda'
+      ..totalCents = 300);
+    expect(await c.revisionDatos(), isNot(actual));
+  });
+
+  test('las altas, cambios y bajas web o por sync reprograman los avisos',
+      () async {
+    final mensajero =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    const canal = MethodChannel('dexterous.com/flutter/local_notifications');
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    AndroidFlutterLocalNotificationsPlugin.registerWith();
+    final avisos = <int, String>{};
+    mensajero.setMockMethodCallHandler(canal, (llamada) async {
+      switch (llamada.method) {
+        case 'zonedSchedule':
+          final args = llamada.arguments as Map;
+          avisos[args['id'] as int] = args['title'] as String;
+        case 'cancel':
+          final args = llamada.arguments as Map;
+          avisos.remove(args['id'] as int);
+        case 'cancelAll':
+          fail('Solo se cancelan los avisos de recurrentes.');
+      }
+      return true;
+    });
+    addTearDown(() {
+      mensajero.setMockMethodCallHandler(canal, null);
+      debugDefaultTargetPlatformOverride = null;
+    });
+    final servicio = RecurringNotificationService(db);
+    final cambios = StreamIterator(servicio.observarCambios());
+    addTearDown(cambios.cancel);
+    Future<void> esperarCambio() async {
+      expect(
+          await cambios.moveNext().timeout(const Duration(seconds: 5)), isTrue);
+    }
+
+    await esperarCambio();
+
+    final c = client();
+    addTearDown(c.close);
+    await c.pair(pin: '424242', deviceId: 'pc', displayName: 'PC');
+    final fecha = desplazarDias(DateTime.now(), 3);
+    RecurringDto regla(String titulo, {bool notificar = true}) => RecurringDto(
+        name: titulo,
+        type: TransactionType.expense,
+        amountCents: 100,
+        nextDate: fecha,
+        accountId: accountId,
+        notifyEnabled: notificar);
+    final id = await c.createRecurring(regla('Alta web'));
+    await esperarCambio();
+    expect(avisos, {id: 'Alta web'});
+    await c.updateRecurring(id, regla('Edición web'));
+    await esperarCambio();
+    expect(avisos, {id: 'Edición web'});
+
+    final cuenta = (await db.accounts.get(accountId))!;
+    final recibida = (await db.recurringRules.get(id))!
+      ..name = 'Edición sincronizada'
+      ..updatedAt = DateTime.now();
+    await SyncEngine(db).reconcileAsLinked(
+      [const SyncCodec().encodeRecurring(recibida, (_, __) => cuenta.uuid)],
+      newWatermark: DateTime.now(),
+    );
+    await esperarCambio();
+    expect(avisos, {id: 'Edición sincronizada'});
+    await c.deleteRecurring(id);
+    await esperarCambio();
+    expect(avisos, isEmpty);
+  });
 
   test(
       'una edición web desactualizada no pisa el móvil aunque coincida la fecha',

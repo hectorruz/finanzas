@@ -4,6 +4,7 @@
 /// (nunca `double` para dinero).
 library;
 
+import '../../core/planning/fechas_civiles.dart';
 import '../../data/models/enums.dart';
 
 /// Retención de IRPF sobre rendimientos del capital mobiliario aplicada a la
@@ -12,61 +13,55 @@ import '../../data/models/enums.dart';
 /// solo una estimación orientativa, no una liquidación fiscal).
 const depositIrpfRateBps = 1900;
 
-/// Interés bruto **simple** estimado de un depósito, sin redondear, en
-/// céntimos (puede tener parte decimal).
-///
-/// `interés = capital · (bps / 10000) · (días / 365)`. Devuelve 0 si faltan
-/// datos o si el rango de fechas no es positivo.
-double _grossInterestCentsRaw({
+/// Calcula capital × TAE × días / 365 y aplica la retención antes del
+/// único redondeo, al céntimo. BigInt evita desbordar el producto intermedio.
+int _interesCents({
   required int principalCents,
   required int? rateBps,
   required DateTime? start,
   required DateTime? end,
+  required int retencionBps,
 }) {
   if (rateBps == null || rateBps <= 0 || start == null || end == null) return 0;
-  final days = end.difference(start).inDays;
-  if (days <= 0 || principalCents <= 0) return 0;
-  return principalCents * rateBps * days / (10000 * 365);
+  final dias = diasEntre(start, end);
+  if (dias <= 0 || principalCents <= 0) return 0;
+  final numerador = BigInt.from(principalCents) *
+      BigInt.from(rateBps) *
+      BigInt.from(dias) *
+      BigInt.from(10000 - retencionBps);
+  final denominador = BigInt.from(10000 * 10000 * 365);
+  return ((numerador + (denominador >> 1)) ~/ denominador).toInt();
 }
 
-/// Interés bruto **simple** estimado de un depósito, en céntimos. El redondeo
-/// al céntimo es explícito (`round`) y se aplica solo aquí, sobre el valor sin
-/// redondear — nunca se encadena sobre un resultado ya redondeado, para no
-/// perder precisión en los decimales.
+/// Interés bruto simple estimado, en céntimos.
 int estimatedGrossInterestCents({
   required int principalCents,
   required int? rateBps,
   required DateTime? start,
   required DateTime? end,
-}) {
-  return _grossInterestCentsRaw(
-    principalCents: principalCents,
-    rateBps: rateBps,
-    start: start,
-    end: end,
-  ).round();
-}
+}) =>
+    _interesCents(
+      principalCents: principalCents,
+      rateBps: rateBps,
+      start: start,
+      end: end,
+      retencionBps: 0,
+    );
 
-/// Interés **neto** estimado tras retener el 19 % de IRPF, en céntimos.
-///
-/// Se calcula aplicando la retención sobre el interés bruto **sin redondear**
-/// y redondeando solo el resultado final — no sobre
-/// [estimatedGrossInterestCents], que ya viene redondeado al céntimo y
-/// arrastraría un doble redondeo.
+/// Interés neto estimado tras retener el 19 % de IRPF, en céntimos.
 int estimatedNetInterestCents({
   required int principalCents,
   required int? rateBps,
   required DateTime? start,
   required DateTime? end,
-}) {
-  final grossRaw = _grossInterestCentsRaw(
-    principalCents: principalCents,
-    rateBps: rateBps,
-    start: start,
-    end: end,
-  );
-  return (grossRaw * (10000 - depositIrpfRateBps) / 10000).round();
-}
+}) =>
+    _interesCents(
+      principalCents: principalCents,
+      rateBps: rateBps,
+      start: start,
+      end: end,
+      retencionBps: depositIrpfRateBps,
+    );
 
 /// Ganancia **bruta** de una Letra del Tesoro: nominal − precio de compra, en
 /// céntimos. Las letras van a descuento (se compran por menos del nominal) y
@@ -131,5 +126,5 @@ String formatRateBps(int? rateBps) {
 int? daysUntilMaturity(DateTime? end, {DateTime? now}) {
   if (end == null) return null;
   final ref = now ?? DateTime.now();
-  return end.difference(ref).inDays;
+  return diasEntre(ref, end);
 }

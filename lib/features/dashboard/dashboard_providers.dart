@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/planning/dia_civil_provider.dart';
 import '../../data/models/account.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/settings_repository.dart';
@@ -11,10 +12,10 @@ import '../../data/repositories/transaction_repository.dart';
 /// suman todas las que tengan `includeInTotal`.
 final totalBalanceProvider = FutureProvider<int>((ref) async {
   ref.watch(transactionsChangedProvider);
-  ref.watch(accountsProvider);
+  final hoy = ref.watch(diaCivilProvider).valueOrNull;
   final accountRepo = ref.watch(accountRepositoryProvider);
   final settings = ref.watch(currentSettingsProvider);
-  final accounts = await accountRepo.all();
+  final accounts = await ref.watch(accountsProvider.future);
 
   final selected = settings.totalBalanceAccountIds.toSet();
   final relevant = accounts.where((a) {
@@ -24,7 +25,7 @@ final totalBalanceProvider = FutureProvider<int>((ref) async {
 
   var total = 0;
   for (final a in relevant) {
-    total += await accountRepo.balanceCents(a.id);
+    total += await accountRepo.balanceCents(a.id, asOf: hoy);
   }
   return total;
 });
@@ -41,17 +42,21 @@ class BalanceSubtotalValue {
 final balanceSubtotalsProvider =
     FutureProvider<List<BalanceSubtotalValue>>((ref) async {
   ref.watch(transactionsChangedProvider);
-  ref.watch(accountsProvider);
+  final hoy = ref.watch(diaCivilProvider).valueOrNull;
+  final cuentas = ref.watch(accountsProvider.future);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final settings = ref.watch(currentSettingsProvider);
   final subtotals = settings.subtotals;
   if (subtotals.isEmpty) return const [];
 
+  final activas = (await cuentas).map((a) => a.id).toSet();
   final results = <BalanceSubtotalValue>[];
   for (final st in subtotals) {
     var total = 0;
     for (final id in st.accountIds) {
-      total += await accountRepo.balanceCents(id);
+      if (activas.contains(id)) {
+        total += await accountRepo.balanceCents(id, asOf: hoy);
+      }
     }
     results.add(BalanceSubtotalValue(name: st.name, cents: total));
   }
@@ -102,6 +107,7 @@ final accountsCardRowsProvider =
   ref.watch(transactionsChangedProvider);
   final accountRepo = ref.watch(accountRepositoryProvider);
   final settings = ref.watch(currentSettingsProvider);
+  final hoy = ref.watch(diaCivilProvider).valueOrNull;
   final all = await ref.watch(accountsProvider.future);
 
   final ids = settings.accountsCardIds.toSet();
@@ -112,7 +118,7 @@ final accountsCardRowsProvider =
   // Saldo propio de cada cuenta mostrada.
   final ownCents = <int, int>{};
   for (final a in shown) {
-    ownCents[a.id] = await accountRepo.balanceCents(a.id);
+    ownCents[a.id] = await accountRepo.balanceCents(a.id, asOf: hoy);
   }
 
   // Hijos directos por padre, restringido a las cuentas mostradas.
@@ -150,7 +156,7 @@ final accountsCardRowsProvider =
 final monthComparisonProvider = FutureProvider<MonthComparison>((ref) async {
   ref.watch(transactionsChangedProvider);
   final repo = ref.watch(transactionRepositoryProvider);
-  final now = DateTime.now();
+  final now = ref.watch(diaCivilProvider).valueOrNull ?? DateTime.now();
 
   final startThis = DateTime(now.year, now.month, 1);
   final startNext = DateTime(now.year, now.month + 1, 1);
@@ -158,11 +164,11 @@ final monthComparisonProvider = FutureProvider<MonthComparison>((ref) async {
 
   final current = await repo.totalsBetween(
     startThis,
-    startNext.subtract(const Duration(milliseconds: 1)),
+    startNext,
   );
   final previous = await repo.totalsBetween(
     startPrev,
-    startThis.subtract(const Duration(milliseconds: 1)),
+    startThis,
   );
 
   return MonthComparison(

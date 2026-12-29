@@ -57,7 +57,6 @@ class _MovementsFilterSheetState extends ConsumerState<MovementsFilterSheet> {
       query: _queryController.text,
       minCents: Money.parseToCents(_minController.text),
       maxCents: Money.parseToCents(_maxController.text),
-      clearAmounts: _minController.text.isEmpty && _maxController.text.isEmpty,
     );
     ref.read(transactionFilterProvider.notifier).state = filter;
     Navigator.of(context).pop();

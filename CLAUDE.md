@@ -543,6 +543,14 @@ dart run tool/pack_webapp.dart              # lo empaqueta en assets/webapp.zip
 Ver "Building the APK" arriba: los dos últimos comandos van antes de compilar la APK
 de release para que lleve la webapp de verdad.
 
+### Calendario civil y paneles reactivos
+
+- `core/planning/fechas_civiles.dart` recorre fechas por sus componentes y cuenta días con fechas UTC equivalentes. Los avisos se construyen a la hora local elegida. Depósitos, informes y gráfica web no dependen de si el día tiene 23, 24 o 25 horas. El cálculo de intereses redondea una vez con aritmética entera.
+- `core/planning/calendario_recurrente.dart` gobierna materialización, avisos y previsión. El campo opcional `diaPreferido` de Isar, copia y sincronización conserva el día tras un febrero corto. Una regla anterior lo toma de su próxima fecha. Al cambiar esa fecha a otro día o cambiar la frecuencia, se vuelve a fijar el día preferido. Los movimientos ya generados conservan su fecha e identidad.
+- El reloj civil del móvil actualiza las recurrentes al cambiar de fecha y los proveedores de saldo y comparativa vuelven a calcular. Las cuentas activas alimentan el total, los subtotales y la tarjeta por cuentas. El ranking deriva del flujo de tickets. El panel web usa la selección de cuentas de los ajustes y acota el mes hasta el primer día del siguiente.
+- La web consulta cada cinco segundos `GET /api/changes` con su sesión autenticada. El servidor expone una revisión que cambia con las escrituras relevantes de Isar. La web vuelve a pedir los datos cuando cambia esa marca o la fecha civil.
+- El filtro de importes conserva el límite que no se borra y la API usa los mismos nombres que el buscador móvil. El campo de importe acepta una sugerencia tardía antes de la primera edición. El escáner conserva también el valor corregido al guardar. En ancho estrecho, Objetivos usa un diálogo con la misma protección de privacidad que el panel lateral.
+
 ### Integridad de recurrentes y cuentas
 
 El borrado o archivado pausa las reglas afectadas dentro de la escritura.
@@ -557,6 +565,8 @@ movimientos de cuentas eliminadas en ambos periodos.
 
 ### Notificaciones de recurrentes (fase 5)
 
+`FinanzasApp` observa los cambios confirmados de Isar para reprogramar avisos tras una edición móvil, API web, sincronización o restauración. El servicio serializa los cambios de alarmas y cancela por id de regla, incluidos los anteriores que desaparezcan al reemplazar los datos. El cambio de día vuelve a materializar y planificar. Si la cuota de hoy ya se anotó y todavía no llegó la hora de su aviso, se usa su importe real para programarlo.
+
 Avisos locales de próximos cargos/ingresos recurrentes (`lib/features/notifications/`).
 Cada `RecurringRule` guarda `notifyEnabled`, `notifyDaysBefore` (0 = mismo día,
 1 = día antes, N = personalizada) y `notifyHour`/`notifyMinute`, configurables en
@@ -568,8 +578,8 @@ La lógica de fechas es pura y testeable (`notification_planner.dart`:
 (`flutter_local_notifications` + `timezone`/`flutter_timezone`) vive en
 `notification_service.dart`: `rescheduleAll()` cancela y reprograma el próximo
 aviso de cada regla (id de notificación = id de regla, sin duplicados) con
-programación **inexacta** (no requiere `SCHEDULE_EXACT_ALARM`). Se reprograma en
-`main()` (sin bloquear el arranque) y al guardar/borrar una regla.
+programación **inexacta** (no requiere `SCHEDULE_EXACT_ALARM`). El observador
+se conecta al arrancar `FinanzasApp` sin bloquear la interfaz.
 
 ### OCR de tickets (fase 6)
 

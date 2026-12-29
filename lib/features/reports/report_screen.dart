@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../../core/planning/fechas_civiles.dart';
 import '../../data/report_excel.dart';
 import '../../data/report_pdf.dart';
 import '../../data/report_service.dart';
@@ -471,8 +472,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
     setState(() => _busy = true);
     try {
       final options = _config.toOptions(
-        from: DateTime(_from.year, _from.month, _from.day),
-        to: DateTime(_to.year, _to.month, _to.day, 23, 59, 59, 999),
+        from: inicioDia(_from),
+        to: finDia(_to),
       );
       final data = await ref.read(reportServiceProvider).build(options);
       final file = switch (format) {

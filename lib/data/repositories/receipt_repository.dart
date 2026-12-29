@@ -76,7 +76,7 @@ final receiptByIdProvider = FutureProvider.family<Receipt?, int>((ref, id) {
 final merchantStatsProvider =
     FutureProvider<List<({String merchant, int totalCents, int count})>>(
         (ref) async {
-  final receipts = await ref.watch(receiptRepositoryProvider).all();
+  final receipts = await ref.watch(receiptsProvider.future);
   final byMerchant = <String, ({int total, int count})>{};
   for (final r in receipts) {
     final key = r.merchant.trim().isEmpty ? 'Desconocido' : r.merchant.trim();

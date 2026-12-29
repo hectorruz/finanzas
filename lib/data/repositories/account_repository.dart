@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:isar_community/isar.dart';
 
 import '../../core/db/isar_provider.dart';
+import '../../core/planning/dia_civil_provider.dart';
 import '../../core/sync/sync_stamp.dart';
 import '../revision_registro.dart';
 import '../../features/accounts/deposit_math.dart';
@@ -212,5 +213,8 @@ final accountBalanceProvider =
     FutureProvider.family<int, int>((ref, accountId) async {
   ref.watch(accountsProvider);
   ref.watch(transactionsChangedProvider);
-  return ref.watch(accountRepositoryProvider).balanceCents(accountId);
+  final hoy = ref.watch(diaCivilProvider).valueOrNull;
+  return ref
+      .watch(accountRepositoryProvider)
+      .balanceCents(accountId, asOf: hoy);
 });

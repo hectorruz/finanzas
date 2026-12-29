@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart' show ThemeMode;
@@ -17,6 +18,14 @@ final webRefreshProvider = StateProvider<int>((ref) => 0);
 /// Fuerza un refresco de todos los datos descargados.
 void bumpWebRefresh(WidgetRef ref) =>
     ref.read(webRefreshProvider.notifier).state++;
+
+/// Consulta solo una marca. Las vistas descargan sus datos si hubo escrituras.
+final webRevisionDatosProvider = StreamProvider.autoDispose<String>((ref) {
+  final client = ref.watch(webClientProvider);
+  if (client == null) return const Stream.empty();
+  return Stream.periodic(const Duration(seconds: 5)).asyncMap(
+      (_) => client.revisionDatos().timeout(const Duration(seconds: 5)));
+});
 
 /// Modo privacidad (ocultar importes) — local a la sesión web, sembrado desde
 /// los ajustes del móvil al conectar y alternable desde la barra superior.

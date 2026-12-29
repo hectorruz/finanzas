@@ -104,6 +104,10 @@ Registro validarCopia(String contenido) {
           } else {
             fechaCopia(fila['nextDate']);
             _enumerado(fila, 'frequency', RecurringFrequency.values);
+            final dia = fila['diaPreferido'];
+            if (dia != null && (dia is! int || dia < 1 || dia > 31)) {
+              _error('Día de recurrencia inválido.');
+            }
             final intervalo = fila['interval'];
             if (intervalo is! int || intervalo < 1) {
               _error('Intervalo inválido.');
