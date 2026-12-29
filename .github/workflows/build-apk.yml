@@ -1,6 +1,6 @@
 name: Publicar APK
 
-# Solo un tag SemVer estable publica una release. El tag, la versión declarada
+# Solo se publica al etiquetar una estable o una beta. El tag, la versión declarada
 # en pubspec.yaml y los nombres de los APK deben coincidir.
 on:
   push:
@@ -28,14 +28,14 @@ jobs:
         shell: bash
         run: |
           TAG="${GITHUB_REF_NAME}"
-          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
-            echo "::error::El tag debe tener el formato vMAJOR.MINOR.PATCH"
+          if [[ ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-beta\.[1-9][0-9]*)?$ ]]; then
+            echo "::error::El tag debe tener el formato vX.Y.Z o vX.Y.Z-beta.N"
             exit 1
           fi
           PUBSPEC_VERSION="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+)\+([0-9]+).*$/\1/p' pubspec.yaml)"
           BUILD_NUMBER="$(sed -nE 's/^version:[[:space:]]*([^+[:space:]]+)\+([0-9]+).*$/\2/p' pubspec.yaml)"
           if [[ -z "$PUBSPEC_VERSION" || -z "$BUILD_NUMBER" ]]; then
-            echo "::error::pubspec.yaml debe declarar version: X.Y.Z+BUILD"
+            echo "::error::pubspec.yaml debe declarar version: X.Y.Z+BUILD o X.Y.Z-beta.N+BUILD"
             exit 1
           fi
           if [[ "$TAG" != "v$PUBSPEC_VERSION" ]]; then
@@ -43,7 +43,15 @@ jobs:
             exit 1
           fi
           git fetch origin main
-          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+          if [[ "$TAG" == *-beta.* ]]; then
+            git fetch origin '+refs/heads/codex/fase-*:refs/remotes/origin/codex/fase-*'
+            if ! git merge-base --is-ancestor origin/main "$GITHUB_SHA" ||
+               ! git branch -r --contains "$GITHUB_SHA" --list 'origin/codex/fase-*' | grep -Eq 'origin/codex/fase-[0-9]+-'; then
+              echo "::error::La beta debe pertenecer a una rama codex/fase-N-* actualizada con main"
+              exit 1
+            fi
+            echo "beta=true" >> "$GITHUB_OUTPUT"
+          elif ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
             echo "::error::El commit etiquetado no pertenece a main"
             exit 1
           fi
@@ -147,6 +155,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.ref_name }}
+          prerelease: ${{ steps.version.outputs.beta == 'true' }}
+          make_latest: ${{ steps.version.outputs.beta == 'true' && 'false' || 'true' }}
           name: Finanzas v${{ steps.version.outputs.version }}
           body_path: ${{ steps.version.outputs.notas }}
           files: dist/*.apk

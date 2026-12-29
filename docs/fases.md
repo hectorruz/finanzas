@@ -4,14 +4,14 @@ Estado registrado el 20 de diciembre de 2026. Los números de caso remiten a la 
 
 | Fase | Alcance | Estado |
 | --- | --- | --- |
-| 1 | Protección y recuperación de datos | Implementada y probada localmente. Pendiente de comprobaciones físicas y cierre de versión |
-| 2 | Integridad del libro de movimientos | Implementada y probada localmente. Pendiente de comprobaciones físicas |
+| 1 | Protección y recuperación de datos | [Estable v1.7.1](https://github.com/hectorruz/finanzas/releases/tag/v1.7.1) publicada en GitHub |
+| 2 | Integridad del libro de movimientos | [Beta v1.8.0-beta.1](https://github.com/hectorruz/finanzas/releases/tag/v1.8.0-beta.1) para pruebas físicas antes de integrar |
 | 3 | Calendario y presentación | Propuesta pendiente de iniciar |
 | 4 | Funciones nuevas | Propuesta pendiente de iniciar |
 
 ## Fase 1 · Protección y recuperación de datos
 
-Versión objetivo `1.7.1+10014`. La implementación está en `codex/fase-1-proteccion-datos`, con estos cinco commits.
+Versión estable `1.7.1+10014` integrada en `main` (`92cf7db`). Se han comprobado firma y SHA-256 de los dos APK publicados. La implementación incluye estos cinco commits.
 
 | Commit | Resultado |
 | --- | --- |
@@ -23,11 +23,13 @@ Versión objetivo `1.7.1+10014`. La implementación está en `codex/fase-1-prote
 
 Pasaron 369 pruebas Flutter, incluidas las de HTTP local con dos bases Isar. También pasaron 8 pruebas nativas de Wear OS y 16 del actualizador. El módulo Android del móvil informa `NO-SOURCE`. Compiló la webapp. El analizador indicó 2 advertencias y 31 avisos informativos preexistentes.
 
-Para cerrar la versión queda comprobar con dos móviles y un reloj físicos y con cuentas reales de Drive y Nextcloud. Incluir actualización desde v1, recuperación local y sincronización manual tras restaurar. La revisión de esta fase dejó la publicación, el tag y la distribución de APK para el cierre. El respaldo local reside en la misma base Isar y las fotos permanecen en su almacenamiento original.
+Queda comprobar con dos móviles y un reloj físicos y con cuentas reales de Drive y Nextcloud. Incluir actualización desde v1, recuperación local y sincronización manual tras restaurar. El respaldo local reside en la misma base Isar y las fotos permanecen en su almacenamiento original.
 
 ## Fase 2 · Integridad del libro de movimientos
 
-Implementación en `codex/fase-2-integridad-movimientos`, desde `92cf7db`. Se mantienen la versión y los contratos de la fase 1.
+Implementación en `codex/fase-2-integridad-movimientos`, desde `92cf7db`. La beta `1.8.0-beta.1+10015` incluye la fase 1. Haz una copia antes de instalar manualmente los APK del móvil y el reloj.
+
+Desde esta fase, publicar primero una beta numerada de cada fase y esperar la validación del autor antes de integrar en `main`. Cada beta y cada estable requieren un número de compilación nuevo. La estable `1.8.0` deberá superar el último número usado en pruebas. Ver [proceso de publicación](../README.md#ci).
 
 | Commit | Resultado |
 | --- | --- |
@@ -35,11 +37,11 @@ Implementación en `codex/fase-2-integridad-movimientos`, desde `92cf7db`. Se ma
 | `d1cb498` | Casos 05 y 06. Saldos e informes sin cuentas eliminadas, pausa por borrado o archivo y confirmación de fecha al reactivar. Las referencias en tránsito esperan la cuenta por UUID |
 | `b7ff56b` | Casos 09–11. Lotes atómicos con filas conflictivas, conservación del cobro y de la hora al editar desde Wear |
 | `644333c` | Casos 13 y 14. Importes y textos accesibles protegidos en Tickets y Objetivos web. Simulador desactivado al ocultar importes |
-| `fix(importes)` (este commit) | Caso 15. Entrada exacta de céntimos en las tres plataformas, miles con decimales explícitos y rechazo de entradas ambiguas |
+| `1a6dd47` | Caso 15. Entrada exacta de céntimos en las tres plataformas, miles con decimales explícitos y rechazo de entradas ambiguas |
 
-**Comprobaciones locales.** Pasaron 389 pruebas Flutter, 1 nativa del móvil, 11 de Wear y 16 del actualizador con JDK 17. Se regeneró Isar y compiló la webapp. El análisis conserva las 2 advertencias por importaciones sin uso y los 31 avisos informativos de partida. La prueba de historial común en `web_api_test.dart` contrasta el repositorio móvil, la API HTTP y los comandos y el snapshot de Wear. El caso 12 continúa cubierto por las pruebas de restauración.
+**Comprobaciones locales.** Pasaron 390 pruebas Flutter, 1 nativa del móvil, 11 de Wear y 18 del actualizador con JDK 17. Se regeneró Isar y compiló la webapp. El análisis conserva las 2 advertencias por importaciones sin uso y los 31 avisos informativos de partida. La prueba de historial común en `web_api_test.dart` contrasta el repositorio móvil, la API HTTP y los comandos y el snapshot de Wear. El caso 12 continúa cubierto por las pruebas de restauración.
 
-**Comprobaciones pendientes.** En móvil y reloj físicos, repetir una notificación reflejada con el lector en segundo plano, hacer dos compras independientes, revisar una coincidencia tras reiniciar y confirmar varias órdenes tras recuperar la conexión. Verificar la pausa y reactivación con dos móviles vinculados, los informes exportados y la privacidad con TalkBack y lector de pantalla en el navegador. Si una regla espera su cuenta de origen, completar la sincronización antes de exportar una copia. No se ha cerrado ni publicado ninguna versión.
+**Comprobaciones pendientes.** En móvil y reloj físicos, repetir una notificación reflejada con el lector en segundo plano, hacer dos compras independientes, revisar una coincidencia tras reiniciar y confirmar varias órdenes tras recuperar la conexión. Verificar la pausa y reactivación con dos móviles vinculados, los informes exportados y la privacidad con TalkBack y lector de pantalla en el navegador. Si una regla espera su cuenta de origen, completar la sincronización antes de exportar una copia. La publicación estable de la fase 2 queda pendiente.
 
 ## Fase 3 · Calendario y presentación
 

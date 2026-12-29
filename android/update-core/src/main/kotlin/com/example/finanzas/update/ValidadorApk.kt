@@ -94,7 +94,7 @@ object ValidadorApk {
         if (!envioAlReloj && descargada.versionCode <= instalada.versionCode) {
             return error("El versionCode del APK no es posterior al instalado")
         }
-        val actual = VersionSemantica.parse(instalada.version)
+        val actual = VersionSemantica.instalada(instalada.version)
             ?: return error("La versión instalada no es válida")
         if (versionEsperada < actual || (versionEsperada == actual && !envioAlReloj)) {
             return error("La actualización no es posterior a la instalada")

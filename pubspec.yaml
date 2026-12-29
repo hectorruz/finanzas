@@ -1,7 +1,7 @@
 name: finanzas
 description: "Aplicación de finanzas personales nativa para Android (Flutter)."
 publish_to: "none"
-version: 1.7.1+10014
+version: 1.8.0-beta.1+10015
 
 environment:
   sdk: ">=3.5.0 <4.0.0"

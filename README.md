@@ -101,22 +101,29 @@ La release se firma con un keystore persistente (`android/app/finanzas.keystore`
 depuración y la APK resultante **no podrá actualizar** una instalación firmada con el
 keystore bueno. Guarda copia de ambos ficheros en sitio seguro.
 
+### Probar una fase antes de la versión estable
+
+Cada fase se publica primero como **beta** en [GitHub Releases](https://github.com/hectorruz/finanzas/releases).
+Haz una copia de seguridad antes de instalar. Descarga manualmente `finanzas-vX.Y.Z-beta.N.apk`
+para el móvil y `finanzas-wear-vX.Y.Z-beta.N.apk` para el reloj. La webapp va incluida
+en el móvil. Los APK actualizan la instalación actual y usan sus datos.
+
+El actualizador automático solo ofrece versiones estables. Para volver a una estable
+sin desinstalar y perder los datos locales, espera a la versión final correspondiente
+o a una posterior con un número de compilación mayor.
+
 ### CI
 
-Las releases usan SemVer estable. Actualiza `version: X.Y.Z+BUILD` en `pubspec.yaml`
-(el build siempre crece) y añade una sección `## vX.Y.Z` con los cambios en
-[CHANGELOG.md](CHANGELOG.md). Integra el commit en `main` y publica el tag correspondiente.
+1. En la rama `codex/fase-N-*` actualizada con `main`, declara `version: X.Y.Z-beta.1+BUILD`
+   en `pubspec.yaml`. Añade `## vX.Y.Z-beta.1` y sus notas en [CHANGELOG.md](CHANGELOG.md).
+   Sube la rama y el tag `vX.Y.Z-beta.1` para crear la publicación preliminar.
+2. Para repetir las pruebas, incrementa el número de beta y el de compilación.
+3. Tras validar la fase, usa `X.Y.Z+BUILD` con otro incremento de compilación, añade
+   la sección `## vX.Y.Z`, integra y prueba en `main` y sube el tag `vX.Y.Z`.
 
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-Ese tag ejecuta `.github/workflows/build-apk.yml`: valida que versión/tag coincidan y que
-el commit pertenezca a `main`, analiza y prueba el proyecto, empaqueta la webapp, construye
-los dos APK y crea la GitHub Release `v1.0.0` con `finanzas-v1.0.0.apk`,
-`finanzas-wear-v1.0.0.apk` y las notas de esa versión. Los push normales a `main`
-no publican una release.
+`.github/workflows/build-apk.yml` comprueba la versión, la rama y las notas, ejecuta las
+pruebas, empaqueta la webapp y publica ambos APK firmados. Solo una publicación estable
+puede aparecer como última versión. Subir una rama sin tag no publica APK.
 
 La compilación de releases usa Flutter 3.47.4 y el wrapper Gradle 9.3.1. El SDK
 de Flutter se fija en el workflow para mantener la compatibilidad con AGP y Kotlin.

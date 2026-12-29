@@ -96,7 +96,7 @@ juntas cuando cambies el SDK que se usa para firmar las releases.
 
 Always commit first, then build the release APK and copy it to `~/Documentos/finanzas/`
 named `finanzas-v<version>.apk`. `pubspec.yaml` is the source of truth:
-`version: MAJOR.MINOR.PATCH+BUILD`, where BUILD increases on every release. To ship a
+`version: MAJOR.MINOR.PATCH+BUILD` or `MAJOR.MINOR.PATCH-beta.N+BUILD`, where BUILD increases on every release. To ship a
 working desktop webapp (see "Webapp de escritorio" below), pack it
 into `assets/webapp.zip` **before** building the APK — otherwise the phone serves the
 "not built yet" placeholder page:
@@ -249,7 +249,12 @@ en ambos dispositivos no crea dos gastos.
 
 ### Actualizaciones desde GitHub Releases
 
-El núcleo Kotlin compartido `android/update-core/` implementa SemVer estable, selección
+El actualizador de móvil y Wear solo ofrece estables. `VersionSemantica.parse` descarta
+tags preliminares. `VersionSemantica.instalada` reconoce también `X.Y.Z-beta.N` para
+que una beta instalada manualmente pueda recibir la versión final con un `versionCode`
+superior. Las betas comparten paquete, datos y firma con la estable.
+
+El núcleo Kotlin compartido `android/update-core/` implementa comparación de versiones, selección
 de releases, digest SHA-256, inspección del APK, comparación de certificado/form factor
 y el salto controlado al instalador del sistema. El estado, las notas de la versión
 disponible y el recordatorio viven en SharedPreferences locales. Flutter usa
@@ -288,7 +293,7 @@ superior a la que tiene instalada. Notificaciones:
 estado `820000000`, lista `820000001`, error `820000002`.
 
 `CHANGELOG.md` es la fuente del Registro de cambios de Ajustes en el móvil y en
-la webapp. Antes de publicar una versión, añade allí su sección `## vX.Y.Z` con
+la webapp. Antes de publicar una versión, añade allí su sección `## vX.Y.Z` o `## vX.Y.Z-beta.N` con
 viñetas. El workflow extrae esa sección para el cuerpo de la GitHub Release y
 el actualizador lee ese cuerpo para mostrar los cambios antes de instalar.
 
@@ -1048,13 +1053,13 @@ Routes are defined as constants in `Routes` (`lib/core/router/app_router.dart`).
 
 ## CI
 
-`.github/workflows/build-apk.yml` runs only when a stable SemVer tag (`vX.Y.Z`) is
-pushed. It verifies that the tag matches `pubspec.yaml`, that the tagged commit belongs
-to `main`, runs Flutter/Android/Wear tests, packs the desktop webapp and creates the
-versioned GitHub Release containing:
-
-- `finanzas-vX.Y.Z.apk`
-- `finanzas-wear-vX.Y.Z.apk`
+Antes de cerrar cada fase, sube su rama `codex/fase-N-*` actualizada con `main` y
+un tag `vX.Y.Z-beta.N`. `.github/workflows/build-apk.yml` publica una versión
+preliminar que no sustituye a la última estable. Tras validar la beta, prepara una
+compilación nueva sin sufijo, integra y prueba en `main` y sube el tag `vX.Y.Z`.
+Incrementa BUILD en cada entrega, incluidas las betas. El workflow valida rama,
+versión y notas, ejecuta las pruebas Flutter, Android y Wear, empaqueta la webapp
+y publica `finanzas-<tag>.apk` y `finanzas-wear-<tag>.apk` con la misma firma.
 
 CI restores `android/app/finanzas.keystore` and `android/key.properties` from
 `ANDROID_KEYSTORE_BASE64`, `ANDROID_STORE_PASSWORD`, `ANDROID_KEY_ALIAS` and

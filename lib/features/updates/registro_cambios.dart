@@ -10,7 +10,7 @@ class CambiosVersion {
 /// Solo las secciones numeradas corresponden a versiones publicadas.
 List<CambiosVersion> leerRegistroCambios(String texto) {
   final versiones = <CambiosVersion>[];
-  final cabecera = RegExp(r'^v(\d+\.\d+\.\d+)$');
+  final cabecera = RegExp(r'^v(\d+\.\d+\.\d+(?:-beta\.[1-9]\d*)?)$');
   final secciones = texto.split(RegExp(r'^## ', multiLine: true));
   for (final seccion in secciones.skip(1)) {
     final lineas = seccion.trim().split('\n');

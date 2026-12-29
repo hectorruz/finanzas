@@ -140,6 +140,20 @@ void main() {
     expect(status.canInstall, isFalse);
   });
 
+  test('distingue en el historial las notas de la beta y de la estable', () {
+    final registro = leerRegistroCambios('''
+## v1.8.0
+- Versión final.
+## v1.8.0-beta.1
+- Versión de prueba.
+## v1.8.0-beta.01
+- Número inválido.
+''');
+    expect(registro.map((e) => e.version), ['1.8.0', '1.8.0-beta.1']);
+    expect(notasDeActualizacion(registro, '1.8.0-beta.1', null),
+        ['Versión de prueba.']);
+  });
+
   test('usa el historial empaquetado y las notas remotas de versiones nuevas',
       () {
     final registro = leerRegistroCambios('''

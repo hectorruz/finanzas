@@ -70,7 +70,7 @@ object GestorActualizaciones {
 
     private fun registrarComprobacion(context: Context, release: ActualizacionRelease) {
         val prefs = AlmacenActualizaciones.preferencias(context)
-        val actual = VersionSemantica.parse(versionInstalada(context))
+        val actual = VersionSemantica.instalada(versionInstalada(context))
             ?: error("La versión instalada no es SemVer")
         if (release.version > actual) {
             guardarRelease(context, release)
@@ -89,7 +89,7 @@ object GestorActualizaciones {
     fun estado(context: Context): Map<String, Any?> {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val instalada = versionInstalada(context)
-        val actual = VersionSemantica.parse(instalada)
+        val actual = VersionSemantica.instalada(instalada)
         val pendienteVersion = VersionSemantica.parse(prefs.getString("version", null))
         val hayVersionNueva = pendienteVersion != null && actual != null && pendienteVersion > actual
         // DownloadManager conserva el resultado aunque no llegue el aviso de fin.
@@ -201,7 +201,7 @@ object GestorActualizaciones {
 
     fun recuperarAlArrancar(context: Context) {
         val prefs = AlmacenActualizaciones.preferencias(context)
-        val actual = VersionSemantica.parse(versionInstalada(context)) ?: return
+        val actual = VersionSemantica.instalada(versionInstalada(context)) ?: return
         // Puede haberse perdido la ruta al reiniciar el proceso o instalar manualmente.
         context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { base ->
             val envio = prefs.getString("ruta_wear", null)?.takeIf {
@@ -247,7 +247,7 @@ object GestorActualizaciones {
     private fun limpiarTrasInstalar(context: Context) {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val pendiente = VersionSemantica.parse(prefs.getString("version", null))
-        val actual = VersionSemantica.parse(versionInstalada(context))
+        val actual = VersionSemantica.instalada(versionInstalada(context))
         if (pendiente != null && actual != null && actual >= pendiente) {
             val editor = prefs.edit()
             if (actual == pendiente && prefs.contains("descarga_wear_id")) {
@@ -343,7 +343,7 @@ object GestorActualizaciones {
     private fun archivoVerificado(context: Context): File? {
         val prefs = AlmacenActualizaciones.preferencias(context)
         val version = VersionSemantica.parse(prefs.getString("version", null)) ?: return null
-        val instalada = VersionSemantica.parse(versionInstalada(context)) ?: return null
+        val instalada = VersionSemantica.instalada(versionInstalada(context)) ?: return null
         if (version <= instalada) return null
         // Las versiones anteriores solo indicaban la verificación con la fase.
         if (!prefs.getBoolean("movil_verificado", false) &&

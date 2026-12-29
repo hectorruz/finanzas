@@ -7,6 +7,19 @@ import org.junit.Test
 
 class VersionSemanticaTest {
     @Test
+    fun betaInstaladaSeOrdenaAntesDeSuEstable() {
+        val beta = VersionSemantica.instalada("1.8.0-beta.2")!!
+        assertEquals("1.8.0-beta.2", beta.toString())
+        assertTrue(beta > VersionSemantica.instalada("1.7.1")!!)
+        assertTrue(beta < VersionSemantica.instalada("1.8.0-beta.10")!!)
+        assertTrue(beta < VersionSemantica.parse("v1.8.0")!!)
+        for (numero in listOf("0", "01", "-1", "1.2", "99999999999")) {
+            assertNull(VersionSemantica.instalada("1.8.0-beta.$numero"))
+        }
+        assertNull(VersionSemantica.instalada("1.8.0-rc.1"))
+    }
+
+    @Test
     fun `acepta tags estables con componentes de varias cifras`() {
         assertEquals(VersionSemantica(1, 10, 23), VersionSemantica.parse("v1.10.23"))
         assertTrue(VersionSemantica.parse("1.9.10")!! > VersionSemantica.parse("1.9.9")!!)

@@ -75,7 +75,7 @@ object ActualizacionesWear {
     fun limpiarSiInstalada(context: Context) {
         val p = AlmacenActualizaciones.preferencias(context)
         @Suppress("DEPRECATION")
-        val actual = VersionSemantica.parse(
+        val actual = VersionSemantica.instalada(
             context.packageManager.getPackageInfo(context.packageName, 0).versionName,
         ) ?: return
         ArchivosActualizacion.limpiar(File(context.filesDir, "actualizaciones"), actual, enReloj = true)

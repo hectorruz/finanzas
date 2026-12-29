@@ -1,5 +1,14 @@
 # Registro de cambios
 
+## v1.8.0-beta.1
+
+- Beta de la fase 2. Haz una copia antes de instalar. Actualiza manualmente el móvil y el reloj con sus APK respectivos. Para volver al canal estable sin desinstalar tendrás que esperar a la versión 1.8.0 o posterior con un número de compilación mayor.
+- El lector de pagos distingue compras independientes y avisos repetidos. Las coincidencias dudosas quedan en el móvil para revisar sin afectar al saldo.
+- Las cuentas eliminadas dejan de aportar saldo a los informes. Al archivar o eliminar una cuenta se pausan sus reglas recurrentes hasta revisar la cuenta y la próxima fecha.
+- Se rechazan los lotes con transferencias a la misma cuenta. Las ediciones conservan el cobro y la hora originales cuando corresponde, también desde Wear OS.
+- El modo privacidad oculta importes en tickets y comercios del móvil y en el simulador de objetivos de la web.
+- Móvil, web y reloj rechazan importes ambiguos como 1.234. Escribe 1234 o 1.234,00.
+
 ## v1.7.1
 
 - Se rechazan copias incompletas antes de reemplazar datos y se conserva la cuenta del ticket al restaurar.

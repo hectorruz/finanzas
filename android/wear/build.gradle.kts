@@ -14,9 +14,9 @@ val pubspecVersion = rootProject.file("../pubspec.yaml")
     .first { it.startsWith("version:") }
     .substringAfter("version:")
     .trim()
-val versionMatch = Regex("""^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]+)$""")
+val versionMatch = Regex("""^([0-9]+\.[0-9]+\.[0-9]+(?:-beta\.[1-9][0-9]*)?)\+([0-9]+)$""")
     .matchEntire(pubspecVersion)
-    ?: error("pubspec.yaml debe declarar version: X.Y.Z+BUILD")
+    ?: error("pubspec.yaml debe declarar version: X.Y.Z+BUILD o X.Y.Z-beta.N+BUILD")
 val mobileVersionName = versionMatch.groupValues[1]
 val mobileVersionCode = versionMatch.groupValues[2].toInt()
 

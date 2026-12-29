@@ -106,6 +106,22 @@ class ValidadorApkTest {
         }
     }
 
+    @Test
+    fun deBetaAEstableExigeUnaCompilacionPosteriorEnMovilYReloj() {
+        for (wear in listOf(false, true)) {
+            val beta = instalada.copy(
+                version = "1.8.0-beta.1",
+                versionCode = if (wear) 110_015 else 10_015,
+                requiereWatch = wear,
+            )
+            val estable = beta.copy(version = "1.8.0")
+            val version = VersionSemantica(1, 8, 0)
+            assertTrue(!ValidadorApk.validarMetadatos(beta, estable, version, wear).valido)
+            val siguiente = estable.copy(versionCode = beta.versionCode + 1)
+            assertTrue(ValidadorApk.validarMetadatos(beta, siguiente, version, wear).valido)
+        }
+    }
+
     private fun validar(descargada: MetadatosApk): ResultadoValidacion =
         ValidadorApk.validarMetadatos(
             instalada = instalada,

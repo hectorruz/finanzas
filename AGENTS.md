@@ -21,7 +21,7 @@ parece "servidor" es un `HttpServer` que corre **en el propio móvil** para sinc
 otro móvil por Wi-Fi y para servir una webapp de escritorio. La interfaz y todos los
 comentarios/documentación están **en español**.
 
-Estado: en uso real por el autor. Las entregas usan SemVer estable (`v1.0.0`) y un
+Estado: en uso real por el autor. Cada fase pasa por una beta (`vX.Y.Z-beta.N`) antes de la estable (`vX.Y.Z`), con un
 `versionCode`/build creciente en `pubspec.yaml`. La unidad publicada es el tag + GitHub
 Release con APK móvil y Wear versionados.
 
@@ -80,8 +80,13 @@ cp build/wear/outputs/apk/release/wear-release.apk ~/Documentos/finanzas/finanza
    `fix(informes): …`, `test: …`.
 7. **Antes de dar algo por terminado:** `flutter analyze` + `flutter test` en verde. Si
    tocaste modelos Isar, `build_runner` antes.
-8. **Al cerrar una release**, actualiza `MAJOR.MINOR.PATCH+BUILD`, integra y prueba en
-   `main`, crea el tag `vMAJOR.MINOR.PATCH` y súbelo. Solo el tag publica GitHub Release.
+8. **Antes de integrar cada fase**, publica una beta para pruebas desde su rama
+   `codex/fase-N-*` actualizada con `main`. Usa `X.Y.Z-beta.1+BUILD`, añade las
+   notas a `CHANGELOG.md` y sube la rama y el tag `vX.Y.Z-beta.1`. Comprueba los dos
+   APK y que GitHub la marque como preliminar. Para cada revisión sube N y BUILD.
+   Espera la validación del autor antes del cierre estable. Quita el sufijo, aumenta
+   BUILD de nuevo, añade las notas finales, integra y prueba en `main` y publica el
+   tag `vX.Y.Z`. Conserva los tags de prueba.
 
 ---
 
@@ -141,8 +146,8 @@ renombras o los "limpias" por parecer código muerto, **rompes features enteras*
 - **Wear usa UUID, nunca ids Isar.** El reloj no abre la BD: manda comandos
   persistentes por Data Layer y el móvil los aplica en `wearBridgeMain`. No borres
   `WearDataLayerService`, `WearIngestEngine` ni cambies las rutas `/finanzas/wear/v1/`.
-- **Release = contrato exacto:** tag `vX.Y.Z`, `pubspec.yaml` con la misma versión y
-  build creciente, assets `finanzas-vX.Y.Z.apk`/`finanzas-wear-vX.Y.Z.apk`. El
+- **Release = contrato exacto:** tag `vX.Y.Z` o `vX.Y.Z-beta.N`, `pubspec.yaml` con la misma versión y
+  build creciente y APK `finanzas-<tag>.apk`/`finanzas-wear-<tag>.apk`. Solo se ofrecen estables. El
   actualizador rechaza nombres, hashes, firmas, paquetes o form factors incoherentes.
 
 ---
