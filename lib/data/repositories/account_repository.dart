@@ -33,11 +33,13 @@ class AccountRepository {
         .findAll();
   }
 
-  Stream<List<Account>> watchActive() {
+  Stream<List<Account>> watchActive() => observarCuentas(includeArchived: false);
+
+  Stream<List<Account>> observarCuentas({required bool includeArchived}) {
     return _isar.accounts
         .filter()
         .deletedAtIsNull()
-        .archivedEqualTo(false)
+        .optional(!includeArchived, (q) => q.archivedEqualTo(false))
         .sortBySortOrder()
         .watch(fireImmediately: true);
   }

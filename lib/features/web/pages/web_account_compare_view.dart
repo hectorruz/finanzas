@@ -1,25 +1,27 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../data/models/enums.dart';
-import '../web_providers.dart';
+import '../web_models.dart';
 import '../widgets/web_money_text.dart';
 import '../widgets/web_ui.dart';
 
 /// Comparativa de cuentas lado a lado dentro de un rango: ingresos, gastos, neto
 /// y nº de movimientos por cuenta (las transferencias cuentan como entrada/salida
 /// de la cuenta implicada). Extra de escritorio.
-class WebAccountCompareView extends ConsumerWidget {
+class WebAccountCompareView extends StatelessWidget {
   const WebAccountCompareView(
-      {super.key, required this.from, required this.to});
+      {super.key,
+      required this.from,
+      required this.to,
+      required this.accounts,
+      required this.txns});
+  final List<AccountDto> accounts;
+  final List<TransactionDto> txns;
   final DateTime from;
   final DateTime to;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final accounts = ref.watch(webAccountsProvider).valueOrNull ?? const [];
-    final txns = ref.watch(webAllTransactionsProvider).valueOrNull ?? const [];
-
+  Widget build(BuildContext context) {
     final income = <int, int>{};
     final expense = <int, int>{};
     final count = <int, int>{};
@@ -45,7 +47,7 @@ class WebAccountCompareView extends ConsumerWidget {
       }
     }
 
-    final rows = accounts.where((a) => !a.archived).toList()
+    final rows = accounts.toList()
       ..sort((a, b) {
         final na = (income[a.id] ?? 0) - (expense[a.id] ?? 0);
         final nb = (income[b.id] ?? 0) - (expense[b.id] ?? 0);

@@ -7,11 +7,18 @@ import '../../core/planning/fechas_civiles.dart';
 import '../../data/report_excel.dart';
 import '../../data/report_pdf.dart';
 import '../../data/report_service.dart';
+import '../../data/models/account.dart';
 import '../../data/models/category.dart';
 import '../../data/repositories/account_repository.dart';
 import '../../data/repositories/category_repository.dart';
 import '../../data/repositories/settings_repository.dart';
 import '../../shared/widgets/report_cover_cards_editor.dart';
+
+final _cuentasArchivadasIncluidas = StreamProvider.autoDispose<List<Account>>(
+  (ref) => ref
+      .watch(accountRepositoryProvider)
+      .observarCuentas(includeArchived: true),
+);
 
 /// Pantalla para generar un informe descargable (PDF / Excel) de un tramo de
 /// fechas, eligiendo qué secciones incluir, cómo ordenarlas y qué filtrar.
@@ -53,21 +60,16 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
 
   final _df = DateFormat('d MMM yyyy', 'es');
 
-  bool get _anySection => _config.dashboardPage ||
-      _config.balance ||
-      _config.evolution ||
-      _config.movements ||
-      _config.incomeByCategory ||
-      _config.expenseByAccount ||
-      _config.incomeByAccount ||
-      _config.accountUsage ||
-      _config.topConcepts ||
-      _config.comparison ||
-      _config.averages;
-
   @override
   Widget build(BuildContext context) {
     final c = _config;
+    final lista = ref.watch(
+        c.includeArchived ? _cuentasArchivadasIncluidas : accountsProvider);
+    final cuentas = flattenAccounts(lista.valueOrNull ?? const [])
+        .map((fila) => fila.value)
+        .toList();
+    final filtro = CuentasInforme(cuentas.map((a) => a.id), c.accountIds);
+    final anySection = c.toOptions(from: _from, to: _to).anySection;
     return Scaffold(
       appBar: AppBar(title: const Text('Generar informe')),
       body: AbsorbPointer(
@@ -135,11 +137,19 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 cards: c.coverCards,
                 onChanged: (v) => _update(c.copyWith(coverCards: v)),
               ),
-            _sectionTile('Balance', 'Resumen, saldo por cuenta y gasto por categoría',
-                c.balance, (v) => _update(c.copyWith(balance: v))),
-            _sectionTile('Ingreso por categoría', 'De dónde vienen tus ingresos',
-                c.incomeByCategory, (v) => _update(c.copyWith(incomeByCategory: v))),
-            if (c.balance || c.incomeByCategory)
+            _sectionTile('Balance', 'Resumen y saldo por cuenta', c.balance,
+                (v) => _update(c.copyWith(balance: v))),
+            _sectionTile(
+                'Gasto por categoría',
+                'En qué gastas tu dinero',
+                c.expenseByCategory,
+                (v) => _update(c.copyWith(expenseByCategory: v))),
+            _sectionTile(
+                'Ingreso por categoría',
+                'De dónde vienen tus ingresos',
+                c.incomeByCategory,
+                (v) => _update(c.copyWith(incomeByCategory: v))),
+            if (c.expenseByCategory || c.incomeByCategory)
               ListTile(
                 title: const Text('Desglose de categorías'),
                 subtitle: const Text('Para gasto e ingreso por categoría'),
@@ -240,11 +250,13 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
             ListTile(
               leading: const Icon(Icons.account_balance_wallet_outlined),
               title: const Text('Cuentas'),
-              subtitle: Text(c.accountIds.isEmpty
-                  ? 'Todas'
-                  : '${c.accountIds.length} seleccionadas'),
+              subtitle: Text(lista.when(
+                loading: () => 'Cargando cuentas…',
+                error: (error, _) => 'Error al cargar las cuentas: $error',
+                data: (_) => filtro.descripcion,
+              )),
               trailing: const Icon(Icons.chevron_right),
-              onTap: _pickAccounts,
+              onTap: lista.hasValue ? () => _pickAccounts(cuentas) : null,
             ),
             ListTile(
               leading: const Icon(Icons.category_outlined),
@@ -289,7 +301,7 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
               child: Column(
                 children: [
                   FilledButton.icon(
-                    onPressed: _anySection ? () => _generate(_Format.pdf) : null,
+                    onPressed: anySection ? () => _generate(_Format.pdf) : null,
                     icon: const Icon(Icons.picture_as_pdf),
                     label: const Text('Descargar PDF'),
                     style: FilledButton.styleFrom(
@@ -299,14 +311,14 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                   const SizedBox(height: 12),
                   FilledButton.tonalIcon(
                     onPressed:
-                        _anySection ? () => _generate(_Format.excel) : null,
+                        anySection ? () => _generate(_Format.excel) : null,
                     icon: const Icon(Icons.table_chart),
                     label: const Text('Descargar Excel'),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(48),
                     ),
                   ),
-                  if (!_anySection)
+                  if (!anySection)
                     const Padding(
                       padding: EdgeInsets.only(top: 12),
                       child: Text('Selecciona al menos una sección.'),
@@ -337,8 +349,8 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
   Widget _preset(String label, VoidCallback onTap) =>
       ActionChip(label: Text(label), onPressed: onTap);
 
-  Future<void> _pickAccounts() async {
-    final accounts = ref.read(accountsProvider).valueOrNull ?? const [];
+  Future<void> _pickAccounts(List<Account> accounts) async {
+    final disponibles = accounts.map((a) => a.id).toSet();
     final selected = {..._config.accountIds};
     await showModalBottomSheet<void>(
       context: context,
@@ -364,6 +376,12 @@ class _ReportScreenState extends ConsumerState<ReportScreen> {
                 ],
               ),
             ),
+            for (final id in selected.difference(disponibles))
+              CheckboxListTile(
+                title: const Text('Cuenta no disponible'),
+                value: true,
+                onChanged: (_) => setSheet(() => selected.remove(id)),
+              ),
             for (final a in accounts)
               CheckboxListTile(
                 title: Text(a.name),

@@ -4,7 +4,6 @@ import 'package:isar_community/isar.dart';
 
 import '../core/db/isar_provider.dart';
 import '../core/planning/fechas_civiles.dart';
-import 'models/account.dart';
 import 'models/category.dart';
 import 'models/enums.dart';
 import 'models/transaction.dart';
@@ -217,28 +216,24 @@ class ReportService {
   final Isar _isar;
 
   Future<ReportData> build(ReportOptions o) async {
-    // Nombres de todas las cuentas y categorías (incluye archivadas, para poder
-    // resolver el nombre de cualquier movimiento).
-    final allAccounts =
-        await _isar.accounts.filter().deletedAtIsNull().findAll();
-    final vigentes = allAccounts.map((a) => a.id).toSet();
-    final txns = await _query(o.from, o.to, o, vigentes);
-    allAccounts.sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
-    final categories = await _isar.categories.where().findAll();
-    final accountNames = {for (final a in allAccounts) a.id: a.name};
+    final accountRepo = AccountRepository(_isar);
+    // El árbol de Cuentas también descarta ramas inaccesibles por ciclos.
+    final cuentas = flattenAccounts(
+      await accountRepo.all(includeArchived: o.includeArchived),
+    ).map((fila) => fila.value);
+    final accountNames = {for (final a in cuentas) a.id: a.name};
+    final filtro = CuentasInforme(accountNames.keys, o.accountIds);
+    final categories =
+        await _isar.categories.filter().deletedAtIsNull().findAll();
     final categoriesById = {for (final c in categories) c.id: c};
+    final padres = {for (final c in categories) c.id: c.parentId};
+    final txns = await _query(o.from, o.to, o, filtro, padres);
     final categoryNames = {
       for (final c in categories) c.id: categoryFullName(c.id, categoriesById)
     };
     final reportCategories = {
       for (final c in categories) c.id: (name: c.name, parentId: c.parentId),
     };
-
-    // Cuentas a listar en saldos/análisis por cuenta.
-    final listedAccounts = allAccounts
-        .where((a) => o.includeArchived || !a.archived)
-        .where((a) => o.accountIds.isEmpty || o.accountIds.contains(a.id))
-        .toList();
 
     // --- Totales y acumuladores por categoría / cuenta / concepto ---
     var income = 0;
@@ -254,8 +249,10 @@ class ReportService {
     ExtremeMovement? maxIncome;
 
     for (final t in txns) {
-      usageCount.update(t.accountId, (v) => v + 1, ifAbsent: () => 1);
-      usageVolume.update(t.accountId, (v) => v + t.amountCents,
+      // En una transferencia entrante el origen puede estar fuera del filtro.
+      final cuenta = filtro.incluye(t.accountId) ? t.accountId : t.toAccountId!;
+      usageCount.update(cuenta, (v) => v + 1, ifAbsent: () => 1);
+      usageVolume.update(cuenta, (v) => v + t.amountCents,
           ifAbsent: () => t.amountCents);
 
       if (t.type == TransactionType.income) {
@@ -288,14 +285,14 @@ class ReportService {
     }
 
     // Saldo actual por cuenta.
-    final accountRepo = AccountRepository(_isar);
     final accountBalances = <LabeledAmount>[];
-    for (final a in listedAccounts) {
+    for (final a in cuentas) {
+      if (!filtro.incluye(a.id)) continue;
       accountBalances
           .add((label: a.name, cents: await accountRepo.balanceCents(a.id)));
     }
 
-    String accLabel(int id) => accountNames[id] ?? 'Cuenta #$id';
+    String accLabel(int id) => accountNames[id]!;
 
     // La portada y sus gráficos usan categorías principales sin duplicar
     // importes; las tablas usan las filas de la vista elegida.
@@ -353,7 +350,7 @@ class ReportService {
     if (wantsComparison) {
       final previo = periodoAnterior(o.from, o.to);
       final prevTxns = await _query(previo.desde,
-          finDia(desplazarDias(previo.hastaExclusivo, -1)), o, vigentes);
+          finDia(desplazarDias(previo.hastaExclusivo, -1)), o, filtro, padres);
       var pi = 0, pe = 0;
       for (final t in prevTxns) {
         if (t.type == TransactionType.income) pi += t.amountCents;
@@ -404,27 +401,15 @@ class ReportService {
 
   /// Consulta y filtra los movimientos de un rango según las opciones, ya
   /// ordenados según [ReportOptions.movementSort].
-  Future<List<TransactionModel>> _query(
-      DateTime from, DateTime to, ReportOptions o, Set<int> vigentes) async {
+  Future<List<TransactionModel>> _query(DateTime from, DateTime to,
+      ReportOptions o, CuentasInforme filtro, Map<int, int?> parentById) async {
     // Seleccionar una categoría principal incluye también sus descendientes.
-    final parentById = o.categoryIds.isEmpty
-        ? <int, int?>{}
-        : {
-            for (final c in await _isar.categories.where().findAll())
-              c.id: c.parentId,
-          };
     final selectedCategories = o.categoryIds.toSet();
     final txns = (await _isar.transactions.filter().deletedAtIsNull().findAll())
         .where((t) =>
             !t.effectiveDate.isBefore(from) && !t.effectiveDate.isAfter(to))
-        .where((t) =>
-            vigentes.contains(t.accountId) &&
-            (t.toAccountId == null || vigentes.contains(t.toAccountId)))
+        .where((t) => filtro.admiteMovimiento(t.accountId, t.toAccountId))
         .where((t) => o.flow.includes(t.type))
-        .where((t) =>
-            o.accountIds.isEmpty ||
-            o.accountIds.contains(t.accountId) ||
-            (t.toAccountId != null && o.accountIds.contains(t.toAccountId)))
         .where((t) => categoryMatchesSelection(
             t.categoryId, selectedCategories, parentById))
         .toList();

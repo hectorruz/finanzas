@@ -95,11 +95,33 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final txns = ref.watch(webAllTransactionsProvider).valueOrNull ?? const [];
     final categories = ref.watch(webCategoriesByIdProvider);
     final hide = ref.watch(webHideAmountsProvider);
     final settings = ref.watch(webSettingsProvider).valueOrNull ?? SettingsDto();
     final config = ReportConfig.decode(settings.reportConfig);
+    final lista = ref.watch(webAccountsProvider);
+    if (lista.hasError) {
+      return WebPage(
+        title: 'Informes',
+        child: Text('Error al cargar las cuentas: ${lista.error}'),
+      );
+    }
+    if (!lista.hasValue) {
+      return const WebPage(
+        title: 'Informes',
+        child: Center(child: CircularProgressIndicator()),
+      );
+    }
+    final arbol = buildWebTree(lista.requireValue
+        .where((a) => config.includeArchived || !a.archived)
+        .toList());
+    final cuentas = arbol.map((fila) => fila.item);
+    final filtro = CuentasInforme(cuentas.map((a) => a.id), config.accountIds);
+    final movimientos =
+        ref.watch(webAllTransactionsProvider).valueOrNull ?? const [];
+    final txns = movimientos
+        .where((t) => filtro.admiteMovimiento(t.accountId, t.toAccountId))
+        .toList();
 
     final fromDay = inicioDia(_from);
     final toDay = inicioDia(_to);
@@ -200,9 +222,14 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
           Text('Comparativa de cuentas',
               style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 12),
-          WebAccountCompareView(from: fromDay, to: hastaExclusivo),
+          WebAccountCompareView(
+            from: fromDay,
+            to: hastaExclusivo,
+            accounts: cuentas.where((a) => filtro.incluye(a.id)).toList(),
+            txns: txns,
+          ),
           const SizedBox(height: 16),
-          _downloadCard(context, config),
+          _downloadCard(context, config, filtro, arbol),
         ],
       ),
     );
@@ -276,18 +303,9 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
   // --- Descarga: mismas opciones que ReportScreen (móvil), sobre el mismo
   // ReportConfig persistido en AppSettings.reportConfig. ---
 
-  Widget _downloadCard(BuildContext context, ReportConfig config) {
-    final anySection = config.dashboardPage ||
-        config.balance ||
-        config.evolution ||
-        config.movements ||
-        config.incomeByCategory ||
-        config.expenseByAccount ||
-        config.incomeByAccount ||
-        config.accountUsage ||
-        config.topConcepts ||
-        config.comparison ||
-        config.averages;
+  Widget _downloadCard(BuildContext context, ReportConfig config,
+      CuentasInforme filtro, List<WebTreeRow<AccountDto>> arbol) {
+    final anySection = config.toOptions(from: _from, to: _to).anySection;
 
     return WebCard(
       child: Column(
@@ -301,7 +319,6 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
               '(se recuerdan entre dispositivos).',
               style: TextStyle(color: Theme.of(context).colorScheme.outline)),
           const SizedBox(height: 16),
-
           Text('Tipo de movimiento',
               style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
@@ -322,7 +339,6 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
                 _patchConfig(config.copyWith(flow: s.first)),
           ),
           const SizedBox(height: 16),
-
           Text('Secciones a incluir',
               style: Theme.of(context).textTheme.titleSmall),
           _sectionCheck(
@@ -336,9 +352,11 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
             ),
           _sectionCheck('Balance', config.balance,
               (v) => _patchConfig(config.copyWith(balance: v))),
+          _sectionCheck('Gasto por categoría', config.expenseByCategory,
+              (v) => _patchConfig(config.copyWith(expenseByCategory: v))),
           _sectionCheck('Ingreso por categoría', config.incomeByCategory,
               (v) => _patchConfig(config.copyWith(incomeByCategory: v))),
-          if (config.balance || config.incomeByCategory)
+          if (config.expenseByCategory || config.incomeByCategory)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Wrap(
@@ -396,7 +414,6 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
           _sectionCheck('Movimientos', config.movements,
               (v) => _patchConfig(config.copyWith(movements: v))),
           const SizedBox(height: 12),
-
           Text('Orden', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Wrap(
@@ -432,7 +449,6 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
             ],
           ),
           const SizedBox(height: 16),
-
           Text('Filtros', style: Theme.of(context).textTheme.titleSmall),
           const SizedBox(height: 8),
           Wrap(
@@ -440,12 +456,10 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
             runSpacing: 8,
             children: [
               ActionChip(
-                avatar: const Icon(Icons.account_balance_wallet_outlined,
-                    size: 18),
-                label: Text(config.accountIds.isEmpty
-                    ? 'Todas las cuentas'
-                    : '${config.accountIds.length} cuentas'),
-                onPressed: () => _pickAccounts(config),
+                avatar:
+                    const Icon(Icons.account_balance_wallet_outlined, size: 18),
+                label: Text(filtro.descripcion),
+                onPressed: () => _pickAccounts(config, arbol),
               ),
               ActionChip(
                 avatar: const Icon(Icons.category_outlined, size: 18),
@@ -464,7 +478,6 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
                 _patchConfig(config.copyWith(includeArchived: v)),
           ),
           const SizedBox(height: 8),
-
           Text('Gráficos y detalle',
               style: Theme.of(context).textTheme.titleSmall),
           SwitchListTile(
@@ -487,7 +500,6 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
                 _patchConfig(config.copyWith(showPercentages: v)),
           ),
           const SizedBox(height: 16),
-
           Row(
             children: [
               FilledButton.icon(
@@ -539,8 +551,9 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
 
   String _treeIndent(int depth) => depth == 0 ? '' : '${'    ' * depth}└ ';
 
-  Future<void> _pickAccounts(ReportConfig config) async {
-    final tree = ref.read(webAccountTreeProvider);
+  Future<void> _pickAccounts(
+      ReportConfig config, List<WebTreeRow<AccountDto>> tree) async {
+    final disponibles = tree.map((fila) => fila.item.id).toSet();
     final selected = {...config.accountIds};
     await showDialog<void>(
       context: context,
@@ -553,6 +566,12 @@ class _WebReportsPageState extends ConsumerState<WebReportsPage> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  for (final id in selected.difference(disponibles))
+                    CheckboxListTile(
+                      title: const Text('Cuenta no disponible'),
+                      value: true,
+                      onChanged: (_) => setSheet(() => selected.remove(id)),
+                    ),
                   for (final r in tree)
                     CheckboxListTile(
                       dense: true,

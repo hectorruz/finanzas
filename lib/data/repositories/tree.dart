@@ -39,3 +39,25 @@ List<TreeEntry<T>> flattenTree<T>(
   }
   return result;
 }
+
+/// El recorrido en profundidad deja los descendientes contiguos. Saltarlos
+/// conserva el plegado propio de cada rama al volver a abrir su antecesora.
+List<T> filasVisibles<T>(
+  List<T> filas, {
+  required int Function(T) id,
+  required int Function(T) nivel,
+  required Set<int> plegadas,
+  int? principal,
+}) {
+  final visibles = <T>[];
+  int? nivelPlegado;
+  for (final fila in filas) {
+    final profundidad = nivel(fila);
+    if (nivelPlegado != null && profundidad > nivelPlegado) continue;
+    final clave = id(fila);
+    final otraRama = profundidad == 0 && principal != null && clave != principal;
+    nivelPlegado = otraRama || plegadas.contains(clave) ? profundidad : null;
+    visibles.add(fila);
+  }
+  return visibles;
+}

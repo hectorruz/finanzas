@@ -46,6 +46,7 @@ const seccionesSync = {
     'report.balance': 'Balance',
     'report.evolution': 'Evolución',
     'report.movements': 'Listado de movimientos',
+    'report.expenseByCategory': 'Gastos por categoría',
     'report.incomeByCategory': 'Ingresos por categoría',
     'report.expenseByAccount': 'Gastos por cuenta',
     'report.incomeByAccount': 'Ingresos por cuenta',

@@ -900,6 +900,17 @@ La planificación mensual por sí sola no programa movimientos.
 getters del modelo son `@ignore` y delegan en las funciones puras. Los objetivos
 son un módulo opcional del dashboard/nav (`AppModule.goals`).
 
+### Lista de categorías
+
+En Android y en la webapp, `filasVisibles` de `data/repositories/tree.dart`
+recorre el árbol ya ordenado. Cada lista guarda localmente los identificadores
+de las ramas plegadas. Al reabrir una rama se respeta el plegado de sus hijas.
+La selección y el plegado son estados de la vista, sin escrituras en Isar.
+
+En escritorio, cada panel de gastos o ingresos muestra las principales a la
+izquierda y la rama seleccionada a la derecha. Si desaparece la selección,
+se muestra la primera principal. Con poco ancho se usa un solo árbol plegable.
+
 ### Informes (PDF y Excel)
 
 `report_service.dart` calcula `ReportData` (evolución por semana/mes/año,
@@ -915,6 +926,19 @@ el móvil** y el navegador solo descarga el fichero.
   llevan ids `int64` como literales que **`dart2js` no puede representar**, así
   que cualquier import transitivo de Isar rompe `flutter build web`. Si añades
   opciones al informe, van en `report_config.dart`.
+- **Cuentas del informe**. `ReportService` parte del árbol de Cuentas con las
+  archivadas solo si se solicitan. `CuentasInforme` aplica el mismo filtro a
+  la vista previa web y a ambos periodos del informe. Una transferencia exige
+  dos extremos visibles y, si hay filtro, al menos uno seleccionado. Si solo
+  se seleccionó el destino, el uso se atribuye a este. Así los saldos, los
+  rankings y la portada solo muestran cuentas disponibles. Los identificadores
+  obsoletos aparecen en el selector como «Cuenta no disponible» para poder
+  quitarlos sin ampliar automáticamente un filtro guardado a todas las cuentas.
+- **Secciones de categorías**. `expenseByCategory` e `incomeByCategory` activan
+  por separado las tablas en PDF y en la hoja Análisis de Excel. Al leer una
+  configuración anterior, el gasto hereda el valor de `balance`. Tras guardar,
+  tiene su propia clave de configuración y sincronización. El gráfico circular
+  sin portada acompaña a la sección de gasto.
 - **Desglose de categorías**: `CategoryReportView` se comparte entre móvil y
   webapp. Las tablas PDF/Excel pueden mostrar las categorías principales, cada
   categoría asignada con su ruta, solo las subcategorías (los importes directos

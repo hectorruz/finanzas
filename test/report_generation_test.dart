@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:archive/archive.dart';
 
 import 'package:finanzas/data/models/enums.dart';
 import 'package:finanzas/data/models/transaction.dart';
@@ -37,7 +40,7 @@ TransactionModel _tx({
       ..toAccountId = toAccountId
       ..date = date;
 
-ReportData _sampleData() {
+ReportData _sampleData({ReportOptions? opciones}) {
   final now = DateTime(2026, 6, 15);
   final movements = <TransactionModel>[
     _tx(type: TransactionType.income, cents: 250000, concept: 'Nómina', accountId: 1, categoryId: 11, date: DateTime(2026, 6, 1)),
@@ -47,7 +50,7 @@ ReportData _sampleData() {
     _tx(type: TransactionType.transfer, cents: 10000, concept: 'Ahorro', accountId: 1, toAccountId: 2, date: now),
   ];
   return ReportData(
-    options: ReportOptions(
+    options: opciones ?? ReportOptions(
       from: DateTime(2026, 6, 1),
       to: DateTime(2026, 6, 30, 23, 59, 59),
       flow: ReportFlow.both,
@@ -106,6 +109,29 @@ void main() {
     await initializeDateFormatting('es_ES', null);
     // rootBundle necesita saber cargar las fuentes reales del asset bundle.
   });
+
+  for (final (balance, gasto) in [(true, false), (false, true), (true, true)]) {
+    test('exportar Balance=$balance y Gasto por categoría=$gasto', () async {
+      final datos = _sampleData(opciones: ReportOptions(
+        from: DateTime(2026, 6),
+        to: DateTime(2026, 6, 30),
+        dashboardPage: false,
+        evolution: false,
+        movements: false,
+        balance: balance,
+        expenseByCategory: gasto,
+      ));
+      final excel = await buildReportExcel(datos);
+      final libro = ZipDecoder().decodeBytes(await excel.readAsBytes());
+      final textos = utf8.decode(
+          libro.findFile('xl/sharedStrings.xml')!.content as List<int>);
+      expect(textos.contains('Saldo por cuenta'), balance);
+      expect(textos.contains('Gasto por categoría'), gasto);
+      expect(textos.contains('Ingreso por categoría'), isFalse);
+      final pdf = await buildReportPdf(datos);
+      expect(await pdf.length(), greaterThan(0));
+    });
+  }
 
   test('buildReportExcel genera un .xlsx no vacío', () async {
     final file = await buildReportExcel(_sampleData());

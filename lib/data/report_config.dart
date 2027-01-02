@@ -103,6 +103,38 @@ extension MovementSortLabel on MovementSort {
       };
 }
 
+/// Una transferencia necesita dos cuentas visibles aunque solo una esté
+/// seleccionada. Un filtro obsoleto nunca debe ampliar el informe a todas.
+class CuentasInforme {
+  CuentasInforme(Iterable<int> visibles, List<int> filtro)
+      : _visibles = visibles.toSet(),
+        _filtro = filtro.toSet();
+
+  final Set<int> _visibles;
+  final Set<int> _filtro;
+
+  String get descripcion {
+    if (_filtro.isEmpty) return 'Todas las cuentas';
+    final ausentes = _filtro.difference(_visibles).length;
+    final total =
+        _filtro.length == 1 ? '1 cuenta' : '${_filtro.length} cuentas';
+    if (ausentes == 0) return total;
+    final aviso =
+        ausentes == 1 ? '1 no disponible' : '$ausentes no disponibles';
+    return '$total · $aviso';
+  }
+
+  bool incluye(int id) =>
+      _visibles.contains(id) && (_filtro.isEmpty || _filtro.contains(id));
+
+  bool admiteMovimiento(int origen, int? destino) =>
+      _visibles.contains(origen) &&
+      (destino == null || _visibles.contains(destino)) &&
+      (_filtro.isEmpty ||
+          _filtro.contains(origen) ||
+          _filtro.contains(destino));
+}
+
 /// Qué incluye el informe y para qué tramo de fechas.
 class ReportOptions {
   ReportOptions({
@@ -122,6 +154,7 @@ class ReportOptions {
     this.balance = true,
     this.evolution = true,
     this.movements = true,
+    bool? expenseByCategory,
     this.incomeByCategory = false,
     this.expenseByAccount = false,
     this.incomeByAccount = false,
@@ -133,7 +166,7 @@ class ReportOptions {
     this.pieChart = true,
     this.barChart = true,
     this.coverCards = kDefaultReportCoverCards,
-  });
+  }) : expenseByCategory = expenseByCategory ?? balance;
 
   final DateTime from;
   final DateTime to;
@@ -150,7 +183,7 @@ class ReportOptions {
   /// Filtro de categorías (vacío = todas).
   final List<int> categoryIds;
 
-  /// Incluir cuentas archivadas en saldos y análisis por cuenta.
+  /// Incluir cuentas archivadas tanto en el detalle como en los totales.
   final bool includeArchived;
 
   /// Mostrar columna de % del total en las tablas de reparto.
@@ -161,6 +194,7 @@ class ReportOptions {
   final bool balance;
   final bool evolution;
   final bool movements;
+  final bool expenseByCategory;
   final bool incomeByCategory;
   final bool expenseByAccount;
   final bool incomeByAccount;
@@ -191,6 +225,7 @@ class ReportOptions {
       balance ||
       evolution ||
       movements ||
+      expenseByCategory ||
       incomeByCategory ||
       expenseByAccount ||
       incomeByAccount ||
@@ -217,6 +252,7 @@ class ReportConfig {
     this.balance = true,
     this.evolution = true,
     this.movements = true,
+    bool? expenseByCategory,
     this.incomeByCategory = false,
     this.expenseByAccount = false,
     this.incomeByAccount = false,
@@ -227,7 +263,7 @@ class ReportConfig {
     this.pieChart = true,
     this.barChart = true,
     this.coverCards = kDefaultReportCoverCards,
-  });
+  }) : expenseByCategory = expenseByCategory ?? balance;
 
   final ReportFlow flow;
   final EvolutionGranularity granularity;
@@ -242,6 +278,7 @@ class ReportConfig {
   final bool balance;
   final bool evolution;
   final bool movements;
+  final bool expenseByCategory;
   final bool incomeByCategory;
   final bool expenseByAccount;
   final bool incomeByAccount;
@@ -267,6 +304,7 @@ class ReportConfig {
     bool? balance,
     bool? evolution,
     bool? movements,
+    bool? expenseByCategory,
     bool? incomeByCategory,
     bool? expenseByAccount,
     bool? incomeByAccount,
@@ -292,6 +330,7 @@ class ReportConfig {
         balance: balance ?? this.balance,
         evolution: evolution ?? this.evolution,
         movements: movements ?? this.movements,
+        expenseByCategory: expenseByCategory ?? this.expenseByCategory,
         incomeByCategory: incomeByCategory ?? this.incomeByCategory,
         expenseByAccount: expenseByAccount ?? this.expenseByAccount,
         incomeByAccount: incomeByAccount ?? this.incomeByAccount,
@@ -322,6 +361,7 @@ class ReportConfig {
         balance: balance,
         evolution: evolution,
         movements: movements,
+        expenseByCategory: expenseByCategory,
         incomeByCategory: incomeByCategory,
         expenseByAccount: expenseByAccount,
         incomeByAccount: incomeByAccount,
@@ -348,6 +388,7 @@ class ReportConfig {
         'balance': balance,
         'evolution': evolution,
         'movements': movements,
+        'expenseByCategory': expenseByCategory,
         'incomeByCategory': incomeByCategory,
         'expenseByAccount': expenseByAccount,
         'incomeByAccount': incomeByAccount,
@@ -394,6 +435,8 @@ class ReportConfig {
         balance: flag('balance', true),
         evolution: flag('evolution', true),
         movements: flag('movements', true),
+        // En informes anteriores la tabla de gastos formaba parte de Balance.
+        expenseByCategory: m['expenseByCategory'] as bool?,
         incomeByCategory: flag('incomeByCategory', false),
         expenseByAccount: flag('expenseByAccount', false),
         incomeByAccount: flag('incomeByAccount', false),

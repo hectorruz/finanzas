@@ -268,21 +268,13 @@ Future<File> buildReportExcel(ReportData data) async {
       _signColors(s, first, w.row - 1, 2);
       w.blank();
     }
-    if (data.categoryExpenseTable.isNotEmpty) {
-      w.title('Gasto por categoría');
-      w.header(const ['Categoría', 'Gasto', '%']);
-      for (final c in data.categoryExpenseTable) {
-        w.labelAmount(c.label, c.cents,
-            total: data.totalExpense, pct: o.showPercentages);
-      }
-      w.fixedTotal('Total', data.totalExpense);
-    }
     s.getRangeByIndex(1, 1).columnWidth = 28;
     s.getRangeByIndex(1, 2).columnWidth = 16;
   }
 
   // --- Hoja Análisis (secciones extra por cuenta / categoría / concepto) ---
-  final wantsAnalysis = o.incomeByCategory ||
+  final wantsAnalysis = o.expenseByCategory ||
+      o.incomeByCategory ||
       o.expenseByAccount ||
       o.incomeByAccount ||
       o.accountUsage ||
@@ -308,6 +300,10 @@ Future<File> buildReportExcel(ReportData data) async {
       w.blank();
     }
 
+    if (o.expenseByCategory) {
+      amountTable('Gasto por categoría', data.categoryExpenseTable,
+          data.totalExpense, 'Categoría', category: true);
+    }
     if (o.incomeByCategory) {
       amountTable('Ingreso por categoría', data.categoryIncomeTable,
           data.totalIncome, 'Categoría', category: true);

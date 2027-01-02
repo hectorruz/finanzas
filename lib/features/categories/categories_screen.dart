@@ -5,6 +5,7 @@ import '../../core/icons/app_icons.dart';
 import '../../data/models/category.dart';
 import '../../data/models/enums.dart';
 import '../../data/repositories/category_repository.dart';
+import '../../data/repositories/tree.dart';
 import '../../shared/widgets/async_value_view.dart';
 import '../../shared/widgets/icon_color_picker.dart';
 
@@ -90,7 +91,7 @@ class CategoriesScreen extends ConsumerWidget {
   }
 }
 
-class _CategoryList extends StatelessWidget {
+class _CategoryList extends StatefulWidget {
   const _CategoryList({
     required this.items,
     required this.onEdit,
@@ -101,11 +102,25 @@ class _CategoryList extends StatelessWidget {
   final ValueChanged<Category> onAddSub;
 
   @override
+  State<_CategoryList> createState() => _CategoryListState();
+}
+
+class _CategoryListState extends State<_CategoryList> {
+  final _plegadas = <int>{};
+
+  @override
   Widget build(BuildContext context) {
+    final items = widget.items;
     if (items.isEmpty) {
       return const Center(child: Text('No hay categorías.'));
     }
-    final entries = flattenCategories(items);
+    final padres = {for (final c in items) c.parentId};
+    final entries = filasVisibles(
+      flattenCategories(items),
+      id: (fila) => fila.value.id,
+      nivel: (fila) => fila.depth,
+      plegadas: _plegadas,
+    );
     return ListView.builder(
       padding: const EdgeInsets.only(bottom: 96),
       itemCount: entries.length,
@@ -114,8 +129,9 @@ class _CategoryList extends StatelessWidget {
         final c = entry.value;
         final depth = entry.depth;
         final isRoot = depth == 0;
+        final plegada = _plegadas.contains(c.id);
         return Padding(
-          padding: EdgeInsets.only(left: depth * 24.0),
+          padding: EdgeInsets.only(left: depth.clamp(0, 4) * 16.0),
           child: ListTile(
             leading: CircleAvatar(
               radius: isRoot ? 20 : 16,
@@ -127,15 +143,26 @@ class _CategoryList extends StatelessWidget {
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (padres.contains(c.id))
+                  IconButton(
+                    tooltip: plegada ? 'Desplegar ${c.name}' : 'Plegar ${c.name}',
+                    icon: Icon(plegada ? Icons.expand_more : Icons.expand_less),
+                    onPressed: () => setState(() {
+                      if (plegada) {
+                        _plegadas.remove(c.id);
+                      } else {
+                        _plegadas.add(c.id);
+                      }
+                    }),
+                  ),
                 IconButton(
                   tooltip: 'Añadir subcategoría',
                   icon: const Icon(Icons.add),
-                  onPressed: () => onAddSub(c),
+                  onPressed: () => widget.onAddSub(c),
                 ),
-                const Icon(Icons.chevron_right),
               ],
             ),
-            onTap: () => onEdit(c),
+            onTap: () => widget.onEdit(c),
           ),
         );
       },

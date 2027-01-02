@@ -56,6 +56,21 @@ void main() {
         CategoryReportView.tree);
   });
 
+  test('el gasto hereda el Balance antiguo y después se guarda por separado', () {
+    expect(ReportConfig.decode('{"balance":false}').expenseByCategory, isFalse);
+    expect(ReportConfig.decode('{"balance":true}').expenseByCategory, isTrue);
+    const base = ReportConfig(
+        dashboardPage: false, balance: false, evolution: false, movements: false);
+    final gasto = base.copyWith(expenseByCategory: true);
+    final leida = ReportConfig.decode(gasto.encode());
+    final opciones = leida.toOptions(from: DateTime(2026), to: DateTime(2027));
+    expect(opciones.anySection, isTrue);
+    expect(opciones.expenseByCategory, isTrue);
+    expect(opciones.balance, isFalse);
+    final balance = base.copyWith(balance: true);
+    expect(ReportConfig.decode(balance.encode()).expenseByCategory, isFalse);
+  });
+
   test('el filtro principal incluye subcategorías de varios niveles', () {
     final parents = {for (final e in categories.entries) e.key: e.value.parentId};
     expect(categoryMatchesSelection(6, {4}, parents), isTrue);
