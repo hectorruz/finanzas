@@ -1,13 +1,13 @@
 # Finanzas · Hoja de ruta
 
-Estado registrado el 20 de diciembre de 2026. Los números de caso remiten a la [evaluación de Finanzas 1.7.0](evaluacion-1.7.0.md), realizada sobre `2d5f8e8`. Sus resultados y referencias de código describen esa versión.
+Estado registrado el 2 de enero de 2027. Los números de caso remiten a la [evaluación de Finanzas 1.7.0](evaluacion-1.7.0.md), realizada sobre `2d5f8e8`. Sus resultados y referencias de código describen esa versión.
 
 | Fase | Alcance | Estado |
 | --- | --- | --- |
 | 1 | Protección y recuperación de datos | [Estable v1.7.1](https://github.com/hectorruz/finanzas/releases/tag/v1.7.1) publicada en GitHub |
-| 2 | Integridad del libro de movimientos | [Beta v1.8.0-beta.1](https://github.com/hectorruz/finanzas/releases/tag/v1.8.0-beta.1) para pruebas físicas antes de integrar |
-| 3 | Calendario y presentación | [Beta acumulativa v1.9.0-beta.1](https://github.com/hectorruz/finanzas/releases/tag/v1.9.0-beta.1) para validación física |
-| 4 | Funciones nuevas | Primera entrega definida. Pendiente de iniciar tras validar la fase 3 |
+| 2 | Integridad del libro de movimientos | Integrada en [v1.9.0](https://github.com/hectorruz/finanzas/releases/tag/v1.9.0) |
+| 3 | Calendario y presentación | Integrada en [v1.9.0](https://github.com/hectorruz/finanzas/releases/tag/v1.9.0) |
+| 4 | Funciones nuevas | Primera entrega definida. Pendiente de iniciar |
 
 ## Fase 1 · Protección y recuperación de datos
 
@@ -29,7 +29,7 @@ Queda comprobar con dos móviles y un reloj físicos y con cuentas reales de Dri
 
 Implementación en `codex/fase-2-integridad-movimientos`, desde `92cf7db`. La beta `1.8.0-beta.1+10015` incluye la fase 1. Haz una copia antes de instalar manualmente los APK del móvil y el reloj.
 
-Desde esta fase, publicar primero una beta numerada de cada fase y esperar la validación del autor antes de integrar en `main`. Cada beta y cada estable requieren un número de compilación nuevo. La estable `1.8.0` deberá superar el último número usado en pruebas. Ver [proceso de publicación](../README.md#ci).
+Desde esta fase, publicar primero una beta numerada de cada fase y esperar la validación del autor antes de integrar en `main`. Cada beta y cada estable requieren un número de compilación nuevo. La primera estable que incorpora la fase 2 es `1.9.0+10018`. Ver [proceso de publicación](../README.md#ci).
 
 | Commit | Resultado |
 | --- | --- |
@@ -41,11 +41,13 @@ Desde esta fase, publicar primero una beta numerada de cada fase y esperar la va
 
 **Comprobaciones locales.** Pasaron 390 pruebas Flutter, 1 nativa del móvil, 11 de Wear y 18 del actualizador con JDK 17. Se regeneró Isar y compiló la webapp. El análisis conserva las 2 advertencias por importaciones sin uso y los 31 avisos informativos de partida. La prueba de historial común en `web_api_test.dart` contrasta el repositorio móvil, la API HTTP y los comandos y el snapshot de Wear. El caso 12 continúa cubierto por las pruebas de restauración.
 
-**Comprobaciones pendientes.** En móvil y reloj físicos, repetir una notificación reflejada con el lector en segundo plano, hacer dos compras independientes, revisar una coincidencia tras reiniciar y confirmar varias órdenes tras recuperar la conexión. Verificar la pausa y reactivación con dos móviles vinculados, los informes exportados y la privacidad con TalkBack y lector de pantalla en el navegador. Si una regla espera su cuenta de origen, completar la sincronización antes de exportar una copia. La publicación estable de la fase 2 queda pendiente.
+**Comprobaciones pendientes.** En móvil y reloj físicos, repetir una notificación reflejada con el lector en segundo plano, hacer dos compras independientes, revisar una coincidencia tras reiniciar y confirmar varias órdenes tras recuperar la conexión. Verificar la pausa y reactivación con dos móviles vinculados, los informes exportados y la privacidad con TalkBack y lector de pantalla en el navegador. Si una regla espera su cuenta de origen, completar la sincronización antes de exportar una copia.
 
 ## Fase 3 · Calendario y presentación
 
-La rama parte de la beta de fase 2 e incluye el último `main` al abrirla. Se reserva el build 10016 para la primera estable de fase 2 y 10017 para esta beta. La fase 2 sigue pendiente de validación física. Si se publica otra revisión primero, vuelve a comprobar el build antes de emitir la siguiente versión.
+La estable `1.9.0+10018` reúne la beta de fase 2, la beta acumulativa `1.9.0-beta.1+10017` (`af423ea`) y las mejoras de categorías e informes (`a368fdc`). Se conservan las dos etiquetas de prueba.
+
+En `main` pasaron las 411 pruebas Flutter. El análisis mantiene las 2 advertencias y los 31 avisos informativos de partida. Se comprobaron la selección de ramas, los filtros de cuentas de escritorio y la exportación independiente del gasto por categoría en PDF y Excel.
 
 El día preferido es opcional en Isar y viaja en copia y sincronización. Una regla antigua toma como referencia la próxima fecha que tenga guardada. Si una versión anterior ya saltó febrero o movió el día original, revisa la próxima fecha en el editor. Actualiza los dos móviles vinculados para conservar el mismo calendario.
 
@@ -66,7 +68,7 @@ El día preferido es opcional en Isar y viaja en copia y sincronización. Una re
 - Móvil y web. Crear una regla del 31 en año común y bisiesto y comprobar la próxima fecha y la previsión. Crear, cambiar y borrar un aviso desde web y desde el otro móvil vinculado. Confirmar que el sistema conserva los recordatorios de otras funciones.
 - Panel. Mantener el navegador abierto, editar una cuenta y un ticket en el móvil y esperar al ciclo de actualización web. Comprobar saldos y comparativa al cruzar el fin de mes con un cobro diferido y al reanudar el móvil.
 - Presentación. Comparar la vista previa de octubre con PDF y Excel. Escanear un ticket, corregir el importe mientras llega el OCR y comprobar lo guardado. Abrir la planificación web a 960 px con el ojo abierto y cerrado.
-- Regresión de la fase 2. Completar su lista de validación física, incluido Wear OS, antes de integrar.
+- Regresión de la fase 2. Comprobar también los casos de la fase 2, incluido Wear OS.
 
 ## Fase 4 · Funciones nuevas
 

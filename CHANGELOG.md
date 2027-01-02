@@ -1,5 +1,16 @@
 # Registro de cambios
 
+## v1.9.0
+
+- En escritorio, elige una categoría principal para ver sus subcategorías a la derecha. Puedes plegar y desplegar ramas tanto en el móvil como en la web.
+- En PDF y Excel puedes elegir «Gasto por categoría» por separado de «Balance». Tus informes guardados conservan la selección anterior.
+- Los informes y la comparativa web usan las cuentas del listado. Las archivadas solo se incluyen si activas esa opción. Puedes quitar del filtro las cuentas que ya no están disponibles.
+- Las recurrentes recuperan el día elegido después de los meses cortos. Los intereses, las medias diarias y la gráfica web cuentan días naturales incluso cuando cambia la hora. Actualiza ambos móviles vinculados para compartir el mismo calendario.
+- Inicio actualiza saldos y periodos al cambiar el día. La web detecta cambios del móvil y permite buscar por cuenta o categoría. Los avisos se reprograman al editar por web o sincronizar.
+- El lector de pagos distingue compras independientes de avisos repetidos y deja las coincidencias dudosas para revisión. Al archivar o eliminar una cuenta se pausan sus reglas recurrentes.
+- Las ediciones conservan la hora y la fecha de cobro también desde Wear OS. El móvil, la web y el reloj avisan de importes ambiguos como 1.234. Puedes escribir 1234 o 1.234,00.
+- El modo privacidad protege los importes de tickets, comercios y el simulador de objetivos web. El planificador se adapta a ventanas estrechas y el escáner de tickets respeta el importe que hayas escrito.
+
 ## v1.9.0-beta.1
 
 - Las recurrentes mensuales y anuales se ajustan al último día del mes cuando falta el día elegido y lo recuperan cuando vuelve a existir. Móvil, avisos y previsión web usan la misma regla.
